@@ -72,17 +72,33 @@ fun MedicationEditScreen(dao: MedicationDao, profileId: String, medicationId: St
         MedicationDraft(form = form, doseUnit = units.getValue(form), startDate = LocalDate.now())
     // Saveable: the typed values survive turning the phone and the app being sent to the background.
     var draft by rememberSaveable { mutableStateOf(if (medicationId == null) newDraft() else null) }
+    // The saved row when editing; null when adding and while it loads.
+    var saved by remember { mutableStateOf<Medication?>(null) }
     LaunchedEffect(medicationId) {
-        if (medicationId == null || draft != null) return@LaunchedEffect
+        if (medicationId == null) return@LaunchedEffect
         val medication = dao.medication(medicationId) ?: return@LaunchedEffect onDone()
+        saved = medication
+        // After the phone is turned the draft is already there, with whatever the user had typed.
+        if (draft != null) return@LaunchedEffect
         // shortcut: only the first schedule is edited; the app creates one per medication for now.
         draft = dao.schedulesOf(medicationId).firstOrNull()?.let { draftOf(medication, it) }
             ?: newDraft(medication.form).copy(name = medication.name, strength = medication.strength.orEmpty())
     }
     var showErrors by rememberSaveable { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val current = draft
+
+    // Runs one database change, then closes the screen. A second tap meanwhile does nothing, so a double tap
+    // cannot save a new medication twice under two ids.
+    fun finish(change: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            change()
+            onDone()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -91,32 +107,42 @@ fun MedicationEditScreen(dao: MedicationDao, profileId: String, medicationId: St
                 navigationIcon = {
                     IconButton(onClick = onDone) { Icon(painterResource(R.drawable.ic_arrow_left_bold), stringResource(R.string.back)) }
                 },
+                actions = {
+                    saved?.let { m ->
+                        // Archiving keeps the screen open: the note at the top shows what happened, a second tap undoes it.
+                        MedicationMenu(
+                            m,
+                            onArchiveChange = { on -> scope.launch { saved = dao.setArchived(m, on) } },
+                            onDelete = { finish { dao.delete(m) } },
+                        )
+                    }
+                },
             )
         },
         bottomBar = {
             if (current != null) {
-                SaveBar(showErrors && current.errors().isNotEmpty(), enabled = !saving) {
+                SaveBar(showErrors && current.errors().isNotEmpty(), enabled = !busy) {
                     if (current.errors().isNotEmpty()) {
                         showErrors = true
                         return@SaveBar
                     }
-                    // Guards against a double tap saving the medication twice under two new ids.
-                    saving = true
-                    scope.launch {
+                    finish {
                         val medication = medicationId?.let { dao.medication(it) }
                         val schedule = medicationId?.let { dao.schedulesOf(it).firstOrNull() }
                         val (m, s) = current.toRows(profileId, medication, schedule, Instant.now())
                         dao.upsert(m, s)
-                        onDone()
                     }
                 }
             }
         },
     ) { padding ->
         if (current != null) {
-            DraftForm(current, showErrors, units, Modifier.padding(padding)) { change -> draft = draft?.let(change) }
+            DraftForm(current, showErrors, units, archived = saved?.archivedAt != null, Modifier.padding(padding)) { change ->
+                draft = draft?.let(change)
+            }
         }
     }
+
 }
 
 @Composable
@@ -124,6 +150,7 @@ private fun DraftForm(
     draft: MedicationDraft,
     showErrors: Boolean,
     units: Map<MedicationForm, String>,
+    archived: Boolean,
     modifier: Modifier = Modifier,
     update: (Change) -> Unit,
 ) {
@@ -137,6 +164,7 @@ private fun DraftForm(
         modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
+        if (archived) ArchivedNote()
         Section(R.string.section_medication) {
             Field(
                 draft.name, { v -> update { it.copy(name = v.take(100)) } }, R.string.medication_name,
@@ -274,6 +302,16 @@ private fun DraftForm(
     }
     pickDate?.let { (initial, onPick) ->
         DateDialog(initial, onDismiss = { pickDate = null }) { onPick(it); pickDate = null }
+    }
+}
+
+@Composable
+private fun ArchivedNote() {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_archive_fill), contentDescription = null)
+            Text(stringResource(R.string.archived_note), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 12.dp))
+        }
     }
 }
 

@@ -18,6 +18,8 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -115,7 +117,9 @@ private fun Screens(app: MediApp, themeMode: ThemeMode, onThemeModeChange: (Them
 @Composable
 private fun Home(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit, dao: MedicationDao, onOpenMedication: (String?) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
+    val snackbar = remember { SnackbarHostState() }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             NavigationBar {
                 Tab.entries.forEach { t ->
@@ -143,7 +147,7 @@ private fun Home(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit, d
             Text(stringResource(tab.label), style = MaterialTheme.typography.headlineMedium)
             when (tab) {
                 Tab.Profile -> Column(Modifier.padding(top = 24.dp)) { ProfileScreen(themeMode, onThemeModeChange) }
-                Tab.Medications -> MedicationsScreen(dao, onOpenMedication)
+                Tab.Medications -> MedicationsScreen(dao, snackbar, onOpenMedication)
                 else -> Text(
                     stringResource(R.string.not_ready),
                     style = MaterialTheme.typography.bodyLarge,

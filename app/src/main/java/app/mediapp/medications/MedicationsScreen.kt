@@ -18,14 +18,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -36,45 +45,99 @@ import app.mediapp.ui.theme.MediAppTheme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.launch
 
 @Composable
-fun MedicationsScreen(dao: MedicationDao, onOpen: (String) -> Unit) {
+fun MedicationsScreen(dao: MedicationDao, snackbar: SnackbarHostState, onOpen: (String) -> Unit) {
     // remember: without it every redraw would start a new database query.
     val medications by remember(dao) { dao.medications() }.collectAsState(initial = null)
     val schedules by remember(dao) { dao.schedules() }.collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
     // null while the first query runs, so the empty message does not flash before the list.
-    MedicationList(medications ?: return, schedules.groupBy { it.medicationId }, onOpen)
+    MedicationList(
+        medications ?: return,
+        schedules.groupBy { it.medicationId },
+        onOpen,
+        onArchiveChange = { medication, archived ->
+            scope.launch {
+                val saved = dao.setArchived(medication, archived)
+                // The card moves out of sight, so say where it went and offer to undo a stray tap.
+                snackbar.currentSnackbarData?.dismiss()
+                val result = snackbar.showSnackbar(
+                    resources.getString(if (archived) R.string.archived_message else R.string.unarchived_message, medication.name),
+                    actionLabel = resources.getString(R.string.undo),
+                    duration = SnackbarDuration.Long,
+                )
+                if (result == SnackbarResult.ActionPerformed) dao.setArchived(saved, !archived)
+            }
+        },
+        onDelete = { scope.launch { dao.delete(it) } },
+    )
 }
 
 @Composable
-private fun MedicationList(medications: List<Medication>, schedules: Map<String, List<Schedule>>, onOpen: (String) -> Unit) {
-    if (medications.isEmpty()) {
-        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.no_medications), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                stringResource(R.string.no_medications_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        return
-    }
+private fun MedicationList(
+    medications: List<Medication>,
+    schedules: Map<String, List<Schedule>>,
+    onOpen: (String) -> Unit,
+    onArchiveChange: (Medication, Boolean) -> Unit,
+    onDelete: (Medication) -> Unit,
+) {
+    @Composable
+    fun Card(medication: Medication) = MedicationRow(
+        medication,
+        schedules[medication.id].orEmpty(),
+        onClick = { onOpen(medication.id) },
+        onArchiveChange = { onArchiveChange(medication, it) },
+        onDelete = { onDelete(medication) },
+    )
+
+    val (active, archived) = medications.partition { it.archivedAt == null }
+    var showArchive by rememberSaveable { mutableStateOf(false) }
     // Bottom padding keeps the last row clear of the add button.
     LazyColumn(contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(medications, key = { it.id }) { medication ->
-            MedicationRow(medication, schedules[medication.id].orEmpty()) { onOpen(medication.id) }
+        if (active.isEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.no_medications), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        stringResource(R.string.no_medications_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        items(active, key = { it.id }) { Card(it) }
+        if (archived.isNotEmpty()) {
+            item {
+                TextButton(onClick = { showArchive = !showArchive }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(if (showArchive) stringResource(R.string.hide_archive) else stringResource(R.string.show_archive, archived.size))
+                }
+            }
+            if (showArchive) {
+                items(archived, key = { it.id }) { Card(it) }
+            }
         }
     }
 }
 
 @Composable
-private fun MedicationRow(medication: Medication, schedules: List<Schedule>, onClick: () -> Unit) {
+private fun MedicationRow(
+    medication: Medication,
+    schedules: List<Schedule>,
+    onClick: () -> Unit,
+    onArchiveChange: (Boolean) -> Unit,
+    onDelete: () -> Unit,
+) {
     Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        // Less padding at the top and right: the menu button brings its own space around the icon.
         Row(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 72.dp)
-                .padding(16.dp),
+                .padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -84,11 +147,16 @@ private fun MedicationRow(medication: Medication, schedules: List<Schedule>, onC
                 Icon(painterResource(R.drawable.ic_pill_fill), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             }
             Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    listOfNotNull(medication.name, medication.strength).joinToString(" "),
-                    style = MaterialTheme.typography.titleMedium,
-                )
+            Column(Modifier.weight(1f)) {
+                // The menu button shares the name's line, so the schedule below gets the card's full width.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        listOfNotNull(medication.name, medication.strength).joinToString(" "),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    MedicationMenu(medication, onArchiveChange, onDelete)
+                }
                 schedules.forEach {
                     Text(it.summary(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -111,13 +179,14 @@ private fun MedicationListPreview() {
     MediAppTheme {
         Surface {
             MedicationList(
-                listOf(medication("1", "Beloc", "50 mg"), medication("2", "Parol", "500 mg"), medication("3", "Augmentin", null)),
+                listOf(medication("1", "Beloc", "50 mg"), medication("2", "Parol", "500 mg"), medication("3", "Augmentin", null).copy(archivedAt = now)),
                 mapOf(
                     "1" to listOf(schedule("1", ScheduleRule.Daily(listOf(LocalTime.of(8, 0), LocalTime.of(20, 0))))),
                     "2" to listOf(schedule("2", ScheduleRule.AsNeeded(6, 4))),
                     "3" to listOf(schedule("3", ScheduleRule.Interval(12, LocalTime.of(9, 0), true), unit = "ml")),
                 ),
-            ) {}
+                onOpen = {}, onArchiveChange = { _, _ -> }, onDelete = {},
+            )
         }
     }
 }

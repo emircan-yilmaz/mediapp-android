@@ -80,6 +80,20 @@
     <string name="no_end_date">Süresiz</string>
     <string name="clear_end_date">Bitiş tarihini kaldır</string>
 
+    <string name="archive">Arşive kaldır</string>
+    <string name="archived_note">Bu ilaç arşivde: takvimde görünmez, kayıtları silinmez. Geri almak için üstteki arşiv ikonuna dokun.</string>
+    <string name="unarchive">Arşivden çıkar</string>
+    <string name="delete_medication">İlacı sil</string>
+    <string name="medication_options">%1$s için seçenekler</string>
+    <string name="delete_title">%1$s silinsin mi?</string>
+    <string name="delete_text">İlaç listeden ve takvimden kaldırılır. Artık kullanmıyorsan silmek yerine arşive kaldırabilirsin; geçmiş kayıtları silinmez.</string>
+    <string name="delete">Sil</string>
+    <string name="archived_message">%1$s arşive kaldırıldı.</string>
+    <string name="unarchived_message">%1$s arşivden çıkarıldı.</string>
+    <string name="undo">Geri al</string>
+    <string name="show_archive">Arşivdeki ilaçlar (%1$d)</string>
+    <string name="hide_archive">Arşivi gizle</string>
+
     <string name="instructions">Kullanım talimatı (isteğe bağlı)</string>
     <string name="instructions_example">Örneğin tok karnına</string>
 
