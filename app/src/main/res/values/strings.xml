@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">MediApp</string>
+    <string name="tab_today">Bugün</string>
+    <string name="tab_calendar">Takvim</string>
+    <string name="tab_medications">İlaçlar</string>
+    <string name="tab_profile">Profil</string>
+    <string name="not_ready">Bu ekran henüz hazır değil.</string>
+    <string name="appearance">Görünüm</string>
+    <string name="theme_system">Telefonla aynı</string>
+    <string name="theme_light">Açık</string>
+    <string name="theme_dark">Koyu</string>
+</resources>

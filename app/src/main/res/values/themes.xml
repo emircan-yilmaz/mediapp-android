@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.MediApp" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F5EFE6</item>
+    </style>
+</resources>
