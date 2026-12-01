@@ -13,9 +13,19 @@ interface MedicationDao {
     @Query("SELECT * FROM schedules WHERE deletedAt IS NULL")
     fun schedules(): Flow<List<Schedule>>
 
+    @Query("SELECT * FROM medications WHERE id = :id AND deletedAt IS NULL")
+    suspend fun medication(id: String): Medication?
+
+    @Query("SELECT * FROM schedules WHERE medicationId = :medicationId AND deletedAt IS NULL ORDER BY startDate")
+    suspend fun schedulesOf(medicationId: String): List<Schedule>
+
     @Upsert
     suspend fun upsert(medication: Medication)
 
     @Upsert
     suspend fun upsert(schedule: Schedule)
+
+    /** Both rows in one transaction, so a medication is never saved without its schedule. */
+    @Upsert
+    suspend fun upsert(medication: Medication, schedule: Schedule)
 }

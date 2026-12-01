@@ -11,6 +11,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -28,13 +29,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import app.mediapp.medications.MedicationDao
+import app.mediapp.medications.MedicationEditScreen
+import app.mediapp.medications.MedicationsScreen
 import app.mediapp.profile.ProfileScreen
 import app.mediapp.ui.theme.MediAppTheme
 import app.mediapp.ui.theme.ThemeMode
 import app.mediapp.ui.theme.isDark
+import kotlinx.serialization.Serializable
 
 private const val THEME_KEY = "theme_mode"
 
@@ -46,6 +54,7 @@ private val DarkScrim = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val app = application as MediApp
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         val saved = ThemeMode.entries.find { it.name == prefs.getString(THEME_KEY, null) } ?: ThemeMode.System
 
@@ -60,7 +69,7 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             MediAppTheme(darkTheme = dark) {
-                App(themeMode) {
+                Screens(app, themeMode) {
                     themeMode = it
                     prefs.edit { putString(THEME_KEY, it.name) }
                 }
@@ -76,9 +85,35 @@ private enum class Tab(@StringRes val label: Int, @DrawableRes val selectedIcon:
     Profile(R.string.tab_profile, R.drawable.ic_user_fill, R.drawable.ic_user_bold),
 }
 
-// shortcut: tabs switch on a single state value, no Navigation library; add it once screens link to each other (medication details).
+/** The screens the app can show. The back stack is a plain list of these; the last one is on screen. */
+@Serializable
+data object HomeRoute : NavKey
+
+/** Adds a medication when [id] is null, edits it otherwise. */
+@Serializable
+data class MedicationRoute(val id: String?) : NavKey
+
 @Composable
-private fun App(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
+private fun Screens(app: MediApp, themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
+    // Kept across turning the phone and the app being stopped in the background.
+    val backStack = rememberNavBackStack(HomeRoute)
+    val dao = app.database.medicationDao()
+    NavDisplay(
+        backStack = backStack,
+        entryProvider = entryProvider {
+            entry<HomeRoute> {
+                Home(themeMode, onThemeModeChange, dao) { id -> backStack.add(MedicationRoute(id)) }
+            }
+            entry<MedicationRoute> { route ->
+                MedicationEditScreen(dao, app.profileId, route.id) { backStack.removeLastOrNull() }
+            }
+        },
+    )
+}
+
+// Tabs switch on a single state value: they are not screens stacked on each other, so they stay out of the back stack.
+@Composable
+private fun Home(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit, dao: MedicationDao, onOpenMedication: (String?) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
     Scaffold(
         bottomBar = {
@@ -94,13 +129,22 @@ private fun App(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
                 }
             }
         },
+        floatingActionButton = {
+            if (tab == Tab.Medications) {
+                ExtendedFloatingActionButton(
+                    onClick = { onOpenMedication(null) },
+                    icon = { Icon(painterResource(R.drawable.ic_plus_bold), contentDescription = null) },
+                    text = { Text(stringResource(R.string.add_medication)) },
+                )
+            }
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 24.dp)) {
             Text(stringResource(tab.label), style = MaterialTheme.typography.headlineMedium)
-            if (tab == Tab.Profile) {
-                Column(Modifier.padding(top = 24.dp)) { ProfileScreen(themeMode, onThemeModeChange) }
-            } else {
-                Text(
+            when (tab) {
+                Tab.Profile -> Column(Modifier.padding(top = 24.dp)) { ProfileScreen(themeMode, onThemeModeChange) }
+                Tab.Medications -> MedicationsScreen(dao, onOpenMedication)
+                else -> Text(
                     stringResource(R.string.not_ready),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -109,11 +153,4 @@ private fun App(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
             }
         }
     }
-}
-
-@Preview(name = "Açık")
-@Preview(name = "Koyu", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun AppPreview() {
-    MediAppTheme { App(ThemeMode.System) {} }
 }

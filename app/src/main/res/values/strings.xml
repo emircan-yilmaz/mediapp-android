@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">MediApp</string>
     <string name="tab_today">Bugün</string>
     <string name="tab_calendar">Takvim</string>
@@ -9,4 +9,97 @@
     <string name="theme_system">Telefonla aynı</string>
     <string name="theme_light">Açık</string>
     <string name="theme_dark">Koyu</string>
+
+    <string name="back">Geri</string>
+    <string name="save">Kaydet</string>
+    <string name="ok">Tamam</string>
+    <string name="cancel">Vazgeç</string>
+
+    <string name="add_medication">İlaç ekle</string>
+    <string name="edit_medication">İlacı düzenle</string>
+    <string name="no_medications">Henüz ilaç eklenmedi.</string>
+    <string name="no_medications_hint">Eklediğin ilaçlar burada listelenir.</string>
+
+    <string name="section_medication">İlaç</string>
+    <string name="medication_name">Adı</string>
+    <string name="medication_strength">Güç (isteğe bağlı)</string>
+    <string name="medication_strength_example">Örneğin 500 mg</string>
+    <string name="form_tablet">Tablet</string>
+    <string name="form_capsule">Kapsül</string>
+    <string name="form_syrup">Şurup</string>
+    <string name="form_drops">Damla</string>
+    <string name="form_spray">Sprey</string>
+    <string name="form_inhaler">İnhaler</string>
+    <string name="form_injection">İğne</string>
+    <string name="form_cream">Krem</string>
+    <string name="form_patch">Bant</string>
+    <string name="form_suppository">Fitil</string>
+    <string name="form_other">Diğer</string>
+
+    <!-- Filled in as the dose unit when the form is picked; the user can change it. -->
+    <string name="unit_tablet">tablet</string>
+    <string name="unit_capsule">kapsül</string>
+    <string name="unit_syrup">ml</string>
+    <string name="unit_drops">damla</string>
+    <string name="unit_spray">fıs</string>
+    <string name="unit_inhaler">puf</string>
+    <string name="unit_injection">doz</string>
+    <string name="unit_cream">uygulama</string>
+    <string name="unit_patch">bant</string>
+    <string name="unit_suppository">fitil</string>
+    <string name="unit_other">doz</string>
+
+    <string name="section_frequency">Ne sıklıkla?</string>
+    <string name="kind_daily">Her gün</string>
+    <string name="kind_weekly">Haftanın belli günleri</string>
+    <string name="kind_every_n_days">Birkaç günde bir</string>
+    <string name="kind_interval">Birkaç saatte bir</string>
+    <string name="kind_as_needed">Gerektiğinde</string>
+    <string name="every_n_days">Kaç günde bir?</string>
+    <string name="every_n_days_hint">Sayım başlangıç tarihinden yapılır.</string>
+    <string name="every_hours">Kaç saatte bir?</string>
+    <string name="first_dose_at">İlk doz saati</string>
+    <string name="shift_on_late_dose">Geç alınırsa sonraki dozlar kaysın</string>
+    <string name="shift_on_late_dose_hint">Antibiyotik gibi ilaçlarda dozlar arasındaki süre korunur.</string>
+    <string name="min_hours_between">İki doz arası en az (saat)</string>
+    <string name="max_per_day">24 saatte en fazla (doz)</string>
+    <string name="as_needed_hint">Prospektüste ya da doktorunun söylediği sınırları yaz. Boş bırakılan sınır uygulanmaz.</string>
+
+    <string name="section_times">Saatler</string>
+    <string name="add_time">Saat ekle</string>
+    <string name="remove_time">%1$s saatini sil</string>
+    <string name="pick_time">Saat seç</string>
+
+    <string name="section_dose">Doz</string>
+    <string name="dose_amount">Miktar</string>
+    <string name="dose_unit">Birim</string>
+
+    <string name="section_dates">Tarihler</string>
+    <string name="start_date">Başlangıç</string>
+    <string name="end_date">Bitiş</string>
+    <string name="no_end_date">Süresiz</string>
+    <string name="clear_end_date">Bitiş tarihini kaldır</string>
+
+    <string name="instructions">Kullanım talimatı (isteğe bağlı)</string>
+    <string name="instructions_example">Örneğin tok karnına</string>
+
+    <string name="error_name">İlacın adını yaz.</string>
+    <string name="error_times">En az bir saat ekle.</string>
+    <string name="error_weekdays">En az bir gün seç.</string>
+    <string name="error_every_n_days">2 ile 365 arasında bir sayı yaz.</string>
+    <string name="error_every_hours">1 ile 72 arasında bir sayı yaz.</string>
+    <string name="error_min_hours">1 ile 72 arasında bir sayı yaz ya da boş bırak.</string>
+    <string name="error_max_per_day">1 ile 24 arasında bir sayı yaz ya da boş bırak.</string>
+    <string name="error_dose_amount">Miktarı yaz, örneğin 1 ya da 0,5.</string>
+    <string name="error_dose_unit">Birimi yaz, örneğin tablet ya da ml.</string>
+    <string name="error_end_date">Bitiş, başlangıçtan önce olamaz.</string>
+    <string name="fix_errors">İşaretli alanları düzelt.</string>
+
+    <!-- One line under the medication's name in the list, e.g. "1 tablet · Her gün · 08:00, 20:00".
+         Turkish nouns stay singular after a number, so these need no plurals. -->
+    <string name="summary_daily">Her gün · %1$s</string>
+    <string name="summary_every_n_days" tools:ignore="PluralsCandidate">%1$d günde bir · %2$s</string>
+    <string name="summary_interval" tools:ignore="PluralsCandidate">%1$d saatte bir · ilk doz %2$s</string>
+    <string name="summary_min_hours" tools:ignore="PluralsCandidate">en az %1$d saat arayla</string>
+    <string name="summary_max_per_day" tools:ignore="PluralsCandidate">24 saatte en fazla %1$d</string>
 </resources>
