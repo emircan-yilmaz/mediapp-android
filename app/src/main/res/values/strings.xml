@@ -94,6 +94,14 @@
     <string name="show_archive">Arşivdeki ilaçlar (%1$d)</string>
     <string name="hide_archive">Arşivi gizle</string>
 
+    <string name="reminder_channel">İlaç saatleri</string>
+    <string name="reminder_channel_description">İlacını alma saati gelince alarm gibi çalar.</string>
+    <string name="notifications_off_title">Hatırlatmalar kapalı</string>
+    <string name="notifications_off_text">İlaç saati gelince haber verebilmek için bildirimlere izin ver.</string>
+    <string name="exact_alarms_off_title">Hatırlatmalar gecikebilir</string>
+    <string name="exact_alarms_off_text">Tam saatinde gelmeleri için açılan ekranda izni aç.</string>
+    <string name="allow">İzin ver</string>
+
     <string name="instructions">Kullanım talimatı (isteğe bağlı)</string>
     <string name="instructions_example">Örneğin tok karnına</string>
 

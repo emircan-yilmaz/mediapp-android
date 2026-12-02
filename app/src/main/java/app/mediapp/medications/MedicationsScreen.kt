@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.mediapp.R
+import app.mediapp.reminders.ReminderPermissionCard
 import app.mediapp.scheduling.ScheduleRule
 import app.mediapp.ui.theme.MediAppTheme
 import java.time.Instant
@@ -55,8 +56,12 @@ fun MedicationsScreen(dao: MedicationDao, snackbar: SnackbarHostState, onOpen: (
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     // null while the first query runs, so the empty message does not flash before the list.
+    val loaded = medications ?: return
+    // Permissions for reminders are asked for only once there is a dose to remind.
+    val active = loaded.filter { it.archivedAt == null }.map { it.id }.toSet()
+    if (schedules.any { it.medicationId in active && it.rule !is ScheduleRule.AsNeeded }) ReminderPermissionCard()
     MedicationList(
-        medications ?: return,
+        loaded,
         schedules.groupBy { it.medicationId },
         onOpen,
         onArchiveChange = { medication, archived ->
