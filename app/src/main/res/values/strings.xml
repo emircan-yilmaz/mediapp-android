@@ -4,7 +4,6 @@
     <string name="tab_calendar">Takvim</string>
     <string name="tab_medications">İlaçlar</string>
     <string name="tab_profile">Profil</string>
-    <string name="not_ready">Bu ekran henüz hazır değil.</string>
     <string name="appearance">Görünüm</string>
     <string name="theme_system">Telefonla aynı</string>
     <string name="theme_light">Açık</string>
@@ -28,6 +27,25 @@
     <string name="today_dose_skipped">Atlandı</string>
     <string name="today_dose_unmarked">İşaretlenmedi</string>
     <string name="today_dose_upcoming">Bekliyor</string>
+
+    <string name="calendar_previous_month">Önceki ay</string>
+    <string name="calendar_next_month">Sonraki ay</string>
+    <string name="calendar_empty">Bu gün için planlı doz yok.</string>
+    <string name="calendar_planned" tools:ignore="PluralsCandidate">%1$d doz planlı</string>
+    <string name="calendar_extra_doses">Plan dışında alınan dozlar</string>
+    <string name="calendar_extra_dose_taken">Plan dışında alındı</string>
+    <string name="as_needed_title">Gerektiğinde alınan ilaçlar</string>
+    <string name="as_needed_never">henüz alınmadı</string>
+    <string name="as_needed_last">son doz %1$s</string>
+    <string name="as_needed_count" tools:ignore="PluralsCandidate">Son 24 saatte %1$d doz</string>
+    <string name="as_needed_earliest">En erken %1$s</string>
+    <string name="as_needed_earliest_count" tools:ignore="PluralsCandidate">En erken %1$s · 24 saatte %2$d/%3$d</string>
+    <string name="as_needed_now">Şimdi alabilirsin</string>
+    <string name="as_needed_now_count" tools:ignore="PluralsCandidate">Şimdi alabilirsin · 24 saatte %1$d/%2$d</string>
+    <string name="as_needed_early_title">Henüz erken</string>
+    <string name="as_needed_early_text">%1$s için en erken %2$s. Yine de aldıysan kaydedebilirsin.</string>
+    <string name="as_needed_take_anyway">Yine de aldım</string>
+    <string name="as_needed_saved">%1$s alındı olarak kaydedildi.</string>
 
     <string name="section_medication">İlaç</string>
     <string name="medication_name">Adı</string>

@@ -7,6 +7,7 @@ import app.mediapp.scheduling.ScheduleRule
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
@@ -18,6 +19,9 @@ private val DateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).w
 
 /** "1 Ara 2026". */
 fun LocalDate.display(): String = format(DateFormat)
+
+/** "Aralık 2026". */
+fun YearMonth.display(): String = format(DateTimeFormatter.ofPattern("MMMM yyyy", Turkish))
 
 /** "Pazartesi", or "Pzt" when [short]. */
 fun DayOfWeek.display(short: Boolean = false): String = getDisplayName(if (short) TextStyle.SHORT else TextStyle.FULL, Turkish)

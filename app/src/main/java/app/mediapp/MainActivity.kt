@@ -38,6 +38,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import app.mediapp.calendar.CalendarScreen
 import app.mediapp.doses.DoseEventDao
 import app.mediapp.medications.MedicationDao
 import app.mediapp.medications.MedicationEditScreen
@@ -120,7 +121,7 @@ private fun Screens(app: MediApp, themeMode: ThemeMode, onThemeModeChange: (Them
         backStack = backStack,
         entryProvider = entryProvider {
             entry<HomeRoute> {
-                Home(themeMode, onThemeModeChange, dao, doseEvents) { id -> backStack.add(MedicationRoute(id)) }
+                Home(app.profileId, themeMode, onThemeModeChange, dao, doseEvents) { id -> backStack.add(MedicationRoute(id)) }
             }
             entry<MedicationRoute> { route ->
                 MedicationEditScreen(dao, app.profileId, route.id) { backStack.removeLastOrNull() }
@@ -132,6 +133,7 @@ private fun Screens(app: MediApp, themeMode: ThemeMode, onThemeModeChange: (Them
 // Tabs switch on a single state value: they are not screens stacked on each other, so they stay out of the back stack.
 @Composable
 private fun Home(
+    profileId: String,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     dao: MedicationDao,
@@ -169,14 +171,9 @@ private fun Home(
             Text(stringResource(tab.label), style = MaterialTheme.typography.headlineMedium)
             when (tab) {
                 Tab.Today -> TodayScreen(dao, doseEvents)
+                Tab.Calendar -> CalendarScreen(profileId, dao, doseEvents, snackbar)
                 Tab.Profile -> Column(Modifier.padding(top = 24.dp)) { ProfileScreen(themeMode, onThemeModeChange) }
                 Tab.Medications -> MedicationsScreen(dao, snackbar, onOpenMedication)
-                else -> Text(
-                    stringResource(R.string.not_ready),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
             }
         }
     }
