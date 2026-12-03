@@ -1,6 +1,7 @@
 package app.mediapp.reminders
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Context
@@ -11,6 +12,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,26 +40,39 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.mediapp.R
 
 /** What keeps reminders from working as they should, the more serious first. */
-private enum class Missing { Notifications, ExactAlarms }
+private enum class Missing(@StringRes val title: Int, @StringRes val text: Int) {
+    Notifications(R.string.notifications_off_title, R.string.notifications_off_text),
+    ExactAlarms(R.string.exact_alarms_off_title, R.string.exact_alarms_off_text),
+    FullScreen(R.string.full_screen_off_title, R.string.full_screen_off_text),
+}
 
 private fun missing(context: Context): Missing? {
     val notifications = context.getSystemService(NotificationManager::class.java)
     return when {
-        // The channel alone can be turned off too: a long press on one of its notifications offers that.
+        // A single kind of notification can be turned off too: a long press on one of them offers that.
         !notifications.areNotificationsEnabled() ||
-            notifications.getNotificationChannel(ReminderChannel)?.importance == NotificationManager.IMPORTANCE_NONE -> Missing.Notifications
+            notifications.notificationChannels.any { it.importance == NotificationManager.IMPORTANCE_NONE } -> Missing.Notifications
         Build.VERSION.SDK_INT >= 31 && !context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms() -> Missing.ExactAlarms
+        Build.VERSION.SDK_INT >= 34 && !notifications.canUseFullScreenIntent() -> Missing.FullScreen
         else -> null
     }
 }
 
-private fun notificationSettings(context: Context) =
-    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+// Each page is opened only on the Android versions that have it, as missing() decides.
+@SuppressLint("InlinedApi")
+private fun Missing.settings(context: Context): Intent {
+    val app = Uri.fromParts("package", context.packageName, null)
+    return when (this) {
+        Missing.Notifications -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        Missing.ExactAlarms -> Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, app)
+        Missing.FullScreen -> Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, app)
+    }
+}
 
 /**
- * Asks for what reminders need, one thing at a time: notifications, then (from Android 12 on) alarms on the minute.
- * Shown only while something is missing. Both can be changed in the phone's settings, so they are checked again
- * each time the app comes back to the screen.
+ * Asks for what reminders need: notifications, then (from Android 12 on) alarms on the minute, then (from Android 14 on)
+ * the alarm screen. Shown only while something is missing. All can be changed in the phone's settings, so they are
+ * checked again each time the app comes back to the screen.
  */
 @Composable
 fun ReminderPermissionCard() {
@@ -67,32 +83,32 @@ fun ReminderPermissionCard() {
         missing = missing(context)
         onPauseOrDispose {}
     }
-    // Opened as soon as notifications are on. Left to a second tap, the card only changed its words and the first tap
-    // looked like it did nothing.
-    fun askForExactAlarms() {
-        if (Build.VERSION.SDK_INT >= 31 && missing(context) == Missing.ExactAlarms) {
-            context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", context.packageName, null)))
-        }
+    // One tap goes through everything missing: each settings page is followed by the next one. A page left without
+    // its permission ends the walk, or it would open again and again. Left to more taps, the card only changes its
+    // words, and a tap looks like it did nothing.
+    var opened by rememberSaveable { mutableStateOf<Missing?>(null) }
+    lateinit var openSettings: ActivityResultLauncher<Intent>
+    fun open(page: Missing) {
+        opened = page
+        openSettings.launch(page.settings(context))
     }
-    // The settings page returns no result: the callback only says the user is back.
-    val openNotificationSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { askForExactAlarms() }
+    // The settings pages return no result: the callback only says the user is back.
+    openSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        missing(context)?.takeIf { it != opened }?.let(::open)
+    }
     val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         when {
-            granted -> askForExactAlarms()
+            granted -> missing(context)?.let(::open)
             // After two refusals Android stops asking and refuses on its own; then only the settings page is left.
-            activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == false ->
-                openNotificationSettings.launch(notificationSettings(context))
+            activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == false -> open(Missing.Notifications)
         }
     }
-    when (missing) {
-        Missing.Notifications -> PermissionCard(R.string.notifications_off_title, R.string.notifications_off_text) {
-            val granted = Build.VERSION.SDK_INT < 33 ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            // Granted but still off means notifications were turned off in settings, where only the user can turn them on.
-            if (granted) openNotificationSettings.launch(notificationSettings(context)) else askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        Missing.ExactAlarms -> PermissionCard(R.string.exact_alarms_off_title, R.string.exact_alarms_off_text) { askForExactAlarms() }
-        null -> {}
+    val page = missing ?: return
+    PermissionCard(page.title, page.text) {
+        val notAsked = Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        // Granted but still off means notifications were turned off in settings, where only the user can turn them on.
+        if (page == Missing.Notifications && notAsked) askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else open(page)
     }
 }
 

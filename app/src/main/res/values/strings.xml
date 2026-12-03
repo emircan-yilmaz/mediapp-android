@@ -95,11 +95,19 @@
     <string name="hide_archive">Arşivi gizle</string>
 
     <string name="reminder_channel">İlaç saatleri</string>
-    <string name="reminder_channel_description">İlacını alma saati gelince alarm gibi çalar.</string>
+    <string name="reminder_channel_description">Alarm ekranı açılamadığında ilaç saatini bildirimle çalar.</string>
+    <string name="alarm_channel">İlaç alarmı</string>
+    <string name="alarm_channel_description">İlaç saati gelince ekranı açar ve bir düğmeye basılana kadar çalar.</string>
+    <string name="alarm_title">İlaç saati geldi</string>
+    <string name="taken">Aldım</string>
+    <string name="snooze" tools:ignore="PluralsCandidate">%1$d dakika ertele</string>
+    <string name="skip">Atla</string>
     <string name="notifications_off_title">Hatırlatmalar kapalı</string>
     <string name="notifications_off_text">İlaç saati gelince haber verebilmek için bildirimlere izin ver.</string>
     <string name="exact_alarms_off_title">Hatırlatmalar gecikebilir</string>
     <string name="exact_alarms_off_text">Tam saatinde gelmeleri için açılan ekranda izni aç.</string>
+    <string name="full_screen_off_title">Alarm ekranı kapalı</string>
+    <string name="full_screen_off_text">İlaç saati gelince alarmı kilit ekranında da görebilmen için açılan ekranda izni aç.</string>
     <string name="allow">İzin ver</string>
 
     <string name="instructions">Kullanım talimatı (isteğe bağlı)</string>

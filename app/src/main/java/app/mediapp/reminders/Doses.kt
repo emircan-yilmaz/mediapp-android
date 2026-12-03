@@ -26,3 +26,10 @@ fun nextDoseAfter(schedules: List<Schedule>, after: Instant, zone: ZoneId): Inst
         .firstOrNull { it.toInstant() > after }
         ?.toInstant()
 }.minOrNull()
+
+/** Names the dose across restarts, by its schedule and its moment. */
+val Dose.key get() = "${schedule.id}@${at.toInstant()}"
+
+/** The dose [key] names, if its schedule is one of these. */
+fun List<Schedule>.doseFor(key: String, zone: ZoneId): Dose? =
+    find { it.id == key.substringBefore('@') }?.let { Dose(it, Instant.parse(key.substringAfter('@')).atZone(zone)) }

@@ -5,6 +5,15 @@
     <!-- Reminders on the minute. From Android 12 on the user grants it in settings; without it they may come late.
          USE_EXACT_ALARM needs no asking, but Google Play allows it only for alarm clock and calendar apps. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- The alarm screen over the lock screen. From Android 14 on the user can turn it off, and Google Play grants it
+         by default only to alarm clock and calling apps; the medications screen asks for it otherwise. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- The alarm rings from a foreground service. An app with exact alarms may start one from its alarm; Google Play
+         asks why in the app's foreground service declaration. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:allowBackup="true"
@@ -22,7 +31,20 @@
             </intent-filter>
         </activity>
 
-        <!-- Not exported: only the app's own alarm and the system can reach it. -->
+        <!-- Like an alarm clock's ringing screen: a task of its own, kept out of recent apps. -->
+        <activity
+            android:name=".reminders.AlarmActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="" />
+
+        <service
+            android:name=".reminders.AlarmService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted" />
+
+        <!-- Not exported: only the app's own alarm and notifications, and the system, can reach it. -->
         <receiver
             android:name=".reminders.ReminderReceiver"
             android:exported="false">

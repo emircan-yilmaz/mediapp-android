@@ -34,6 +34,13 @@ class DosesTest {
     }
 
     @Test
+    fun `a snoozed dose is found again from its key while its schedule is there`() {
+        val dose = dosesBetween(listOf(twiceADay), at("2026-12-02T08:00"), at("2026-12-02T08:00"), zone).single()
+        assertEquals(dose, listOf(twiceADay).doseFor(dose.key, zone))
+        assertNull(emptyList<Schedule>().doseFor(dose.key, zone))
+    }
+
+    @Test
     fun `a late alarm brings every dose it missed, in time order`() {
         val doses = dosesBetween(listOf(twiceADay, daily("12:30")), at("2026-12-02T08:00"), at("2026-12-02T21:00"), zone)
         assertEquals(listOf(at("2026-12-02T08:00"), at("2026-12-02T12:30"), at("2026-12-02T20:00")), doses.map { it.at.toInstant() })

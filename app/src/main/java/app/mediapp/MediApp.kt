@@ -5,7 +5,7 @@ import androidx.core.content.edit
 import androidx.room3.Room
 import app.mediapp.data.AppDatabase
 import app.mediapp.data.newId
-import app.mediapp.reminders.createReminderChannel
+import app.mediapp.reminders.createReminderChannels
 import app.mediapp.reminders.syncReminders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +31,7 @@ class MediApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        createReminderChannel(this)
+        createReminderChannels(this)
         // The first values come when the app starts, then one with every change to medications or schedules,
         // wherever it is made: each one sets the reminder alarm again.
         val dao = database.medicationDao()

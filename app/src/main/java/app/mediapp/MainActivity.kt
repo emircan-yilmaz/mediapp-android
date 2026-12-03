@@ -1,5 +1,6 @@
 package app.mediapp
 
+import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -58,19 +59,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = application as MediApp
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
-        val saved = ThemeMode.entries.find { it.name == prefs.getString(THEME_KEY, null) } ?: ThemeMode.System
+        val saved = savedThemeMode(this)
 
         setContent {
             var themeMode by remember { mutableStateOf(saved) }
-            val dark = themeMode.isDark()
-            DisposableEffect(dark) {
-                enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
-                    navigationBarStyle = SystemBarStyle.auto(LightScrim, DarkScrim) { dark },
-                )
-                onDispose {}
-            }
-            MediAppTheme(darkTheme = dark) {
+            AppTheme(themeMode) {
                 Screens(app, themeMode) {
                     themeMode = it
                     prefs.edit { putString(THEME_KEY, it.name) }
@@ -78,6 +71,26 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+/** The theme picked in the app; the phone's until one is. */
+fun savedThemeMode(context: Context): ThemeMode {
+    val saved = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString(THEME_KEY, null)
+    return ThemeMode.entries.find { it.name == saved } ?: ThemeMode.System
+}
+
+/** The app's theme, with system bars that follow it rather than the phone's setting. The alarm screen uses it too. */
+@Composable
+fun ComponentActivity.AppTheme(themeMode: ThemeMode, content: @Composable () -> Unit) {
+    val dark = themeMode.isDark()
+    DisposableEffect(dark) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+            navigationBarStyle = SystemBarStyle.auto(LightScrim, DarkScrim) { dark },
+        )
+        onDispose {}
+    }
+    MediAppTheme(darkTheme = dark, content = content)
 }
 
 private enum class Tab(@StringRes val label: Int, @DrawableRes val selectedIcon: Int, @DrawableRes val icon: Int) {
