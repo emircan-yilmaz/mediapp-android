@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Alarms are lost when the phone restarts; the app puts the next one back without being opened. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Reminders on the minute. From Android 12 on the user grants it in settings; without it they may come late.
          USE_EXACT_ALARM needs no asking, but Google Play allows it only for alarm clock and calendar apps. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -44,12 +46,16 @@
             android:exported="false"
             android:foregroundServiceType="systemExempted" />
 
-        <!-- Not exported: only the app's own alarm and notifications, and the system, can reach it. -->
+        <!-- Not exported: only the app's own alarm and notifications, and the system, can reach it. The system also
+             sends the boot and clock changes here, since every alarm is lost on a restart or a clock change. -->
         <receiver
             android:name=".reminders.ReminderReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
     </application>

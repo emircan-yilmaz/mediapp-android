@@ -135,6 +135,9 @@
     <string name="exact_alarms_off_text">Tam saatinde gelmeleri için açılan ekranda izni aç.</string>
     <string name="full_screen_off_title">Alarm ekranı kapalı</string>
     <string name="full_screen_off_text">İlaç saati gelince alarmı kilit ekranında da görebilmen için açılan ekranda izni aç.</string>
+    <string name="battery_off_title">Pil tasarrufu</string>
+    <string name="battery_off_text">Samsung\'da uyuyan uygulamalar alarmı geciktirebilir. Açılan ekranda Pil\'e dokun, Kısıtlanmamış\'ı seç.</string>
+    <string name="open_settings">Ayarları aç</string>
     <string name="allow">İzin ver</string>
 
     <string name="instructions">Kullanım talimatı (isteğe bağlı)</string>

@@ -178,7 +178,7 @@ fun createReminderChannels(context: Context) {
     context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(reminders, alarm))
 }
 
-/** Woken by the alarm, by the buttons on the alarm's notification, and by Android when the exact alarm permission is granted. */
+/** Woken by the alarm, by the buttons on the alarm's notification, by Android after a restart or a clock change, and when the exact alarm permission is granted. */
 class ReminderReceiver : BroadcastReceiver() {
     // Not exported, so only the app and the system reach it; anything but an answer leads to a sync.
     @SuppressLint("UnsafeProtectedBroadcastReceiver")

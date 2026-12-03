@@ -1,6 +1,7 @@
 package app.mediapp.reminders
 
 import android.app.AlarmManager
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -44,6 +45,9 @@ enum class Answer { Taken, Snoozed, Skipped, Dismissed }
 /** The doses an answer from the notification is for, as dose keys. */
 const val KeysExtra = "keys"
 
+/** Whether the phone was in use when the alarm went off, so its sound comes from the notification instead. */
+const val SoundFromNotificationExtra = "sound_from_notification"
+
 private const val AlarmNotification = 1
 
 // Like an alarm clock left alone: after this the alarm goes quiet, and its notification stays.
@@ -51,8 +55,9 @@ private val RingFor = Duration.ofMinutes(10)
 
 /**
  * Rings for [reminders] as an alarm clock does: the screen turns on over the lock screen, and the sound lasts until an
- * answer, since the app plays it itself. The service that does it may start in the background only for an exact alarm,
- * so without that permission each dose comes as a ringing notification instead.
+ * answer. While the phone is in use the notification rings instead, since Android 17 silences the app's own sound in the
+ * background. The service may start in the background only for an exact alarm, so without that permission each dose
+ * comes as a ringing notification instead.
  */
 fun ring(app: MediApp, reminders: List<Reminder>) {
     val notifications = app.getSystemService(NotificationManager::class.java)
@@ -62,10 +67,15 @@ fun ring(app: MediApp, reminders: List<Reminder>) {
         (Build.VERSION.SDK_INT < 31 || app.getSystemService(AlarmManager::class.java).canScheduleExactAlarms())
     if (canRing) {
         unanswered.update { old -> (old + reminders).distinctBy { it.dose.key } }
-        // The alarm's own wake lock ends with its broadcast; this one lasts until the service has started ringing.
+        // Android 17 silences an app's own sound while it is in the background. With the phone in use the alarm stays a
+        // notification whose sound the system plays; with the screen off or locked the alarm screen is in front, so the
+        // service can play the sound itself.
+        val inUse = app.getSystemService(PowerManager::class.java).isInteractive &&
+            !app.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        // The alarm's own wake lock ends with its broadcast; this one lasts until the service has shown the alarm.
         app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mediapp:alarm").acquire(10_000)
         try {
-            app.startForegroundService(Intent(app, AlarmService::class.java))
+            app.startForegroundService(Intent(app, AlarmService::class.java).putExtra(SoundFromNotificationExtra, inUse))
             return
         } catch (e: IllegalStateException) {
             unanswered.update { it - reminders.toSet() }
@@ -112,23 +122,40 @@ private suspend fun recordAnswer(app: MediApp, answer: Answer, keys: Set<String>
     if (events.isNotEmpty()) app.database.doseEventDao().insert(events)
 }
 
-/** Keeps the alarm ringing with the app's own sound and vibration, which looking at the phone does not stop. */
+/**
+ * Keeps the alarm ringing until an answer. The sound and vibration are the app's own when the alarm screen is in front;
+ * when the phone is in use, the notification's channel rings and vibrates instead, since Android 17 silences the app's
+ * own background audio.
+ */
 class AlarmService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val vibrator by lazy { getSystemService(Vibrator::class.java) }
     private var ringtone: Ringtone? = null
     private var ringing = false
+    private var soundFromNotification = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Comes again with each new alarm while ringing: the notification then lists every unanswered dose.
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED else 0
-        ServiceCompat.startForeground(this, AlarmNotification, alarmNotification(this, unanswered.value, ringing = true), type)
+        val notifications = getSystemService(NotificationManager::class.java)
+        if (!ringing) {
+            // Clears what an earlier alarm left, so this one alerts with its own sound.
+            notifications.cancel(AlarmNotification)
+            soundFromNotification = intent?.getBooleanExtra(SoundFromNotificationExtra, false) == true
+        }
+        ServiceCompat.startForeground(
+            this, AlarmNotification, alarmNotification(this, unanswered.value, ringing = true, soundFromNotification), type,
+        )
         if (unanswered.value.isEmpty()) {
             // Answered before the service got here.
             stopSelf()
         } else {
-            // Only now: from Android 17 on, an app in the background plays sound only from a service in the foreground.
-            if (!ringing) startRinging()
+            if (!ringing) {
+                ringing = true
+                // Android 17 allows the app's own sound in the background only from a foreground service; the
+                // notification's sound needs no service and is used while the phone is in use.
+                if (!soundFromNotification) startRinging()
+            }
             // A new alarm rings for the full time again.
             handler.removeCallbacksAndMessages(null)
             handler.postDelayed(::quiet, RingFor.toMillis())
@@ -137,7 +164,6 @@ class AlarmService : Service() {
     }
 
     private fun startRinging() {
-        ringing = true
         ringtone = RingtoneManager.getRingtone(this, Settings.System.DEFAULT_ALARM_ALERT_URI)?.apply {
             audioAttributes = AlarmAudio
             // shortcut: Android 8 cannot loop a ringtone, so there it plays once; loop it with MediaPlayer if those phones matter.
@@ -155,7 +181,10 @@ class AlarmService : Service() {
 
     // Nobody answered: the alarm goes quiet, and its notification stays with its buttons until one is pressed.
     private fun quiet() {
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+        // The ringing notification's sound comes from its channel, so it is replaced by the silent one; the alarm
+        // screen's own ringtone ends with the service.
+        val stop = if (soundFromNotification) ServiceCompat.STOP_FOREGROUND_REMOVE else ServiceCompat.STOP_FOREGROUND_DETACH
+        ServiceCompat.stopForeground(this, stop)
         getSystemService(NotificationManager::class.java).notify(AlarmNotification, alarmNotification(this, unanswered.value, ringing = false))
         stopSelf()
     }
@@ -170,8 +199,17 @@ class AlarmService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 }
 
-/** While [ringing], the notification opens the alarm screen, over the lock screen too; afterwards it opens the app. */
-private fun alarmNotification(context: Context, reminders: List<Reminder>, ringing: Boolean): Notification {
+/**
+ * While [ringing], the notification opens the alarm screen, over the lock screen too; afterwards it opens the app.
+ * With [soundFromNotification] the channel supplies the sound, which the system plays even while the app is in the
+ * background.
+ */
+private fun alarmNotification(
+    context: Context,
+    reminders: List<Reminder>,
+    ringing: Boolean,
+    soundFromNotification: Boolean = false,
+): Notification {
     val keys = reminders.map { it.dose.key }.toTypedArray()
     fun reply(answer: Answer) = PendingIntent.getBroadcast(
         context,
@@ -185,20 +223,26 @@ private fun alarmNotification(context: Context, reminders: List<Reminder>, ringi
         context, 0, Intent(context, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
     )
     val one = reminders.singleOrNull()
-    return Notification.Builder(context, AlarmChannel)
+    val builder = Notification.Builder(context, if (soundFromNotification) ReminderChannel else AlarmChannel)
         .setSmallIcon(R.drawable.ic_pill_fill)
         .setColor(LightColors.primary.toArgb())
         .setContentTitle(one?.title ?: context.getString(R.string.alarm_title))
         .setContentText(one?.details ?: reminders.joinToString("\n") { "${it.title} · ${it.details}" })
         .setStyle(Notification.BigTextStyle())
         .setCategory(Notification.CATEGORY_ALARM)
-        .setOnlyAlertOnce(true)
+        // A notification that rings by itself must alert on every alarm, even if the phone still shows an earlier one.
+        .setOnlyAlertOnce(!soundFromNotification)
         .setOngoing(ringing)
         .setContentIntent(if (ringing) screen else openApp(context))
-        .apply { if (ringing) setFullScreenIntent(screen, true) }
         .setDeleteIntent(reply(Answer.Dismissed))
         .addAction(button(context.getString(R.string.taken), Answer.Taken))
         .addAction(button(context.getString(R.string.snooze, SnoozeFor.toMinutes()), Answer.Snoozed))
         .addAction(button(context.getString(R.string.skip), Answer.Skipped))
-        .build()
+    // The alarm screen brings the app in front, where its own sound is allowed; a notification in use rings by itself.
+    if (ringing && !soundFromNotification) builder.setFullScreenIntent(screen, true)
+    return builder.build().apply {
+        // shortcut: pulling down the notification shade stops the sound before an answer; the notification and its
+        // buttons stay. Acceptable while the phone is in hand; the alarm screen still rings until an answer.
+        if (ringing && soundFromNotification) flags = flags or Notification.FLAG_INSISTENT
+    }
 }

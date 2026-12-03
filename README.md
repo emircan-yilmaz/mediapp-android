@@ -11,13 +11,14 @@ Early, but the medication flow works on the phone:
 - Medications: list, add and edit forms, archiving and deletion, with five schedule kinds
 - The schedule rule model, in the same JSON form as the API and the shared fixtures
 - The schedule engine in Kotlin, checked against those fixtures
-- Reminders: one alarm for the next dose, a full screen alarm over the lock screen, snooze, and a notification fallback
+- Reminders: one alarm for the next dose, a full screen alarm over the lock screen, snooze, a notification fallback, and the alarm is set again after a reboot or a clock change
+- Samsung battery guidance, since sleeping apps can delay an alarm
 - Dose answers: Taken and Skip are stored as events, and the Today tab lists today's planned doses with their state
 - The calendar: a month view with a mark for each day, the chosen day's planned and off-plan doses, and as-needed medications with their next allowed time
 - A local database for medications, schedules and dose events
 - The theme: warm beige with a dusty rose accent, in light and dark, with a setting to follow the phone or pick one
 
-The calendar and backend sync come next.
+Backend sync comes next.
 
 The app is meant to work fully without an account. Reminders are set on the phone so they fire without a connection; the backend is there for backup, syncing between devices and, later on, sharing with family.
 
