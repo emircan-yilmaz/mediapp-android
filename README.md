@@ -6,13 +6,17 @@ Built with Kotlin, Jetpack Compose and Room.
 
 ## Where it stands
 
-Early. So far there is:
+Early, but the medication flow works on the phone:
 
-- The theme: warm beige with a dusty rose accent, in light and dark, with a setting to follow the phone or pick one
-- A local database for medications and their schedules
+- Medications: list, add and edit forms, archiving and deletion, with five schedule kinds
 - The schedule rule model, in the same JSON form as the API and the shared fixtures
+- The schedule engine in Kotlin, checked against those fixtures
+- Reminders: one alarm for the next dose, a full screen alarm over the lock screen, snooze, and a notification fallback
+- Dose answers: Taken and Skip are stored as events, and the Today tab lists today's planned doses with their state
+- A local database for medications, schedules and dose events
+- The theme: warm beige with a dusty rose accent, in light and dark, with a setting to follow the phone or pick one
 
-The medication screens, the schedule engine in Kotlin and the reminders come next.
+The calendar and backend sync come next.
 
 The app is meant to work fully without an account. Reminders are set on the phone so they fire without a connection; the backend is there for backup, syncing between devices and, later on, sharing with family.
 

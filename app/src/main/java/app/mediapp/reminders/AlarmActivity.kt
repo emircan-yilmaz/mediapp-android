@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import app.mediapp.AppTheme
 import app.mediapp.MediApp
 import app.mediapp.R
+import app.mediapp.doses.DoseEventSource
 import app.mediapp.medications.Medication
 import app.mediapp.medications.MedicationForm
 import app.mediapp.medications.Schedule
@@ -65,7 +66,7 @@ class AlarmActivity : ComponentActivity() {
             AppTheme(themeMode) {
                 AlarmScreen(reminders) { answer ->
                     val keys = reminders.map { it.dose.key }.toSet()
-                    app.scope.launch { answerAlarm(app, answer, keys) }
+                    app.scope.launch { answerAlarm(app, answer, keys, DoseEventSource.App) }
                 }
             }
         }

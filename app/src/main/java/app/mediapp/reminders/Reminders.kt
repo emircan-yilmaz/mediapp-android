@@ -20,6 +20,10 @@ import androidx.core.content.edit
 import app.mediapp.MainActivity
 import app.mediapp.MediApp
 import app.mediapp.R
+import app.mediapp.doses.DoseAction
+import app.mediapp.doses.DoseEventSource
+import app.mediapp.doses.latestByDose
+import app.mediapp.doses.takenAt
 import app.mediapp.medications.Medication
 import app.mediapp.medications.formatAmount
 import app.mediapp.ui.theme.LightColors
@@ -49,7 +53,7 @@ private const val SnoozeAtKey = "reminder_snooze_at"
 // A dose missed while the phone was off or the app was stopped is still shown if it is this recent.
 private val CatchUp = Duration.ofHours(12)
 
-// The alarm, the app starting and a change to medications can all ask for a sync at the same moment.
+// The alarm, the app starting, a change to medications and an answer can all ask for a sync at the same moment.
 private val lock = Mutex()
 
 private fun prefs(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -67,12 +71,18 @@ data class Reminder(val medication: Medication, val dose: Dose) {
 
 /**
  * Rings for each dose that has come due and sets the alarm for the next one. There is a single alarm, always at the
- * next dose or snooze. Runs when that alarm goes off, when the app starts and whenever medications change.
+ * next dose or snooze. Runs when that alarm goes off, when the app starts, whenever medications change and after an
+ * answer, since a dose taken late moves the next ones.
  */
 suspend fun syncReminders(app: MediApp) = lock.withLock {
     val dao = app.database.medicationDao()
     val medications = dao.medications().first().filter { it.archivedAt == null }.associateBy { it.id }
     val schedules = dao.schedules().first().filter { it.medicationId in medications }
+    val events = app.database.doseEventDao().all().first()
+    // An interval dose taken late moves the doses after it; the engine walks the plan from the first dose.
+    val takenAt = events.takenAt()
+    // A dose already marked on this phone does not ring again if its alarm was left behind.
+    val marked = events.latestByDose().filterValues { it.action != DoseAction.Undone }.keys
     val zone = ZoneId.systemDefault()
     val now = Instant.now()
     val prefs = prefs(app)
@@ -83,13 +93,16 @@ suspend fun syncReminders(app: MediApp) = lock.withLock {
     // The alarm set last time is due: it is going off now, or it came late, or it was lost while the app was stopped.
     // It was set for the first dose after the previous sync, so the doses from its time until now are the ones to ring.
     // When it is not due yet, nothing is waiting, and a past dose of a medication added just now is not reminded.
-    val due = if (alarmAt != null && alarmAt <= now) dosesBetween(schedules, maxOf(alarmAt, now - CatchUp), now, zone) else emptyList()
+    val due = if (alarmAt != null && alarmAt <= now) {
+        dosesBetween(schedules, maxOf(alarmAt, now - CatchUp), now, zone, takenAt)
+            .filter { (it.schedule.id to it.at.toInstant()) !in marked }
+    } else emptyList()
     // Snoozed doses ring again at their time, or along with any dose that rings before it.
     val ringSnoozed = snoozeAt != null && (snoozeAt <= now || due.isNotEmpty())
     val snoozed = if (ringSnoozed) prefs.getStringSet(SnoozedKey, null).orEmpty().mapNotNull { schedules.doseFor(it, zone) } else emptyList()
     val reminders = (snoozed + due).map { Reminder(medications.getValue(it.schedule.medicationId), it) }
     if (reminders.isNotEmpty()) ring(app, reminders)
-    val next = listOfNotNull(nextDoseAfter(schedules, now, zone), snoozeAt?.takeUnless { ringSnoozed }).minOrNull()
+    val next = listOfNotNull(nextDoseAfter(schedules, now, zone, takenAt), snoozeAt?.takeUnless { ringSnoozed }).minOrNull()
     setAlarm(app, next)
     prefs.edit {
         if (ringSnoozed) remove(SnoozedKey).remove(SnoozeAtKey)
@@ -176,7 +189,11 @@ class ReminderReceiver : BroadcastReceiver() {
         val pending = goAsync()
         app.scope.launch {
             try {
-                if (answer == null) syncReminders(app) else answerAlarm(app, answer, intent.getStringArrayExtra(KeysExtra).orEmpty().toSet())
+                if (answer == null) {
+                    syncReminders(app)
+                } else {
+                    answerAlarm(app, answer, intent.getStringArrayExtra(KeysExtra).orEmpty().toSet(), DoseEventSource.Notification)
+                }
             } finally {
                 pending.finish()
             }

@@ -20,6 +20,15 @@
     <string name="no_medications">Henüz ilaç eklenmedi.</string>
     <string name="no_medications_hint">Eklediğin ilaçlar burada listelenir.</string>
 
+    <string name="today_progress" tools:ignore="PluralsCandidate">%1$d / %2$d doz alındı</string>
+    <string name="today_empty">Bugün için planlı doz yok.</string>
+    <string name="today_empty_hint">İlaç ekleyince dozları burada görürsün.</string>
+    <string name="today_dose_taken">Alındı</string>
+    <string name="today_taken_at">Alındı · %1$s</string>
+    <string name="today_dose_skipped">Atlandı</string>
+    <string name="today_dose_unmarked">İşaretlenmedi</string>
+    <string name="today_dose_upcoming">Bekliyor</string>
+
     <string name="section_medication">İlaç</string>
     <string name="medication_name">Adı</string>
     <string name="medication_strength">Güç (isteğe bağlı)</string>

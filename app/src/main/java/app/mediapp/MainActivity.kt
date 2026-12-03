@@ -38,10 +38,12 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import app.mediapp.doses.DoseEventDao
 import app.mediapp.medications.MedicationDao
 import app.mediapp.medications.MedicationEditScreen
 import app.mediapp.medications.MedicationsScreen
 import app.mediapp.profile.ProfileScreen
+import app.mediapp.today.TodayScreen
 import app.mediapp.ui.theme.MediAppTheme
 import app.mediapp.ui.theme.ThemeMode
 import app.mediapp.ui.theme.isDark
@@ -113,11 +115,12 @@ private fun Screens(app: MediApp, themeMode: ThemeMode, onThemeModeChange: (Them
     // Kept across turning the phone and the app being stopped in the background.
     val backStack = rememberNavBackStack(HomeRoute)
     val dao = app.database.medicationDao()
+    val doseEvents = app.database.doseEventDao()
     NavDisplay(
         backStack = backStack,
         entryProvider = entryProvider {
             entry<HomeRoute> {
-                Home(themeMode, onThemeModeChange, dao) { id -> backStack.add(MedicationRoute(id)) }
+                Home(themeMode, onThemeModeChange, dao, doseEvents) { id -> backStack.add(MedicationRoute(id)) }
             }
             entry<MedicationRoute> { route ->
                 MedicationEditScreen(dao, app.profileId, route.id) { backStack.removeLastOrNull() }
@@ -128,7 +131,13 @@ private fun Screens(app: MediApp, themeMode: ThemeMode, onThemeModeChange: (Them
 
 // Tabs switch on a single state value: they are not screens stacked on each other, so they stay out of the back stack.
 @Composable
-private fun Home(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit, dao: MedicationDao, onOpenMedication: (String?) -> Unit) {
+private fun Home(
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    dao: MedicationDao,
+    doseEvents: DoseEventDao,
+    onOpenMedication: (String?) -> Unit,
+) {
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
     val snackbar = remember { SnackbarHostState() }
     Scaffold(
@@ -159,6 +168,7 @@ private fun Home(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit, d
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 24.dp)) {
             Text(stringResource(tab.label), style = MaterialTheme.typography.headlineMedium)
             when (tab) {
+                Tab.Today -> TodayScreen(dao, doseEvents)
                 Tab.Profile -> Column(Modifier.padding(top = 24.dp)) { ProfileScreen(themeMode, onThemeModeChange) }
                 Tab.Medications -> MedicationsScreen(dao, snackbar, onOpenMedication)
                 else -> Text(

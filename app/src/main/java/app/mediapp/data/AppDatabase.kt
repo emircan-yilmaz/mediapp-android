@@ -1,9 +1,12 @@
 package app.mediapp.data
 
+import androidx.room3.AutoMigration
 import androidx.room3.ColumnTypeConverter
 import androidx.room3.ColumnTypeConverters
 import androidx.room3.Database
 import androidx.room3.RoomDatabase
+import app.mediapp.doses.DoseEvent
+import app.mediapp.doses.DoseEventDao
 import app.mediapp.medications.Medication
 import app.mediapp.medications.MedicationDao
 import app.mediapp.medications.Schedule
@@ -15,10 +18,15 @@ import java.time.LocalDate
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
-@Database(entities = [Medication::class, Schedule::class], version = 1)
+@Database(
+    entities = [Medication::class, Schedule::class, DoseEvent::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 @ColumnTypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun medicationDao(): MedicationDao
+    abstract fun doseEventDao(): DoseEventDao
 }
 
 /** Instants are stored as epoch milliseconds, dates as "2026-12-01" and the rule as JSON. */

@@ -23,9 +23,16 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.ServiceCompat
 import app.mediapp.MediApp
 import app.mediapp.R
+import app.mediapp.data.newId
+import app.mediapp.doses.DoseAction
+import app.mediapp.doses.DoseEvent
+import app.mediapp.doses.DoseEventSource
 import app.mediapp.ui.theme.LightColors
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 
 /** Doses whose alarm went off and has not been answered yet. The alarm screen shows them; a new alarm adds to them. */
@@ -68,12 +75,41 @@ fun ring(app: MediApp, reminders: List<Reminder>) {
 }
 
 /** Ends the alarm with the user's answer; a snoozed one rings again later. */
-suspend fun answerAlarm(app: MediApp, answer: Answer, keys: Set<String>) {
+suspend fun answerAlarm(app: MediApp, answer: Answer, keys: Set<String>, source: DoseEventSource) {
     unanswered.value = emptyList()
     app.stopService(Intent(app, AlarmService::class.java))
     app.getSystemService(NotificationManager::class.java).cancel(AlarmNotification)
-    // shortcut: Taken and Skipped are not saved yet; save them once dose events are stored.
-    if (answer == Answer.Snoozed) snooze(app, keys)
+    when (answer) {
+        Answer.Taken, Answer.Skipped -> {
+            recordAnswer(app, answer, keys, source)
+            // A dose taken late moves an interval's next doses, so the alarm is set again from the new plan.
+            syncReminders(app)
+        }
+        Answer.Snoozed -> snooze(app, keys)
+        // Swiping the notification only closes the alarm; the dose stays unmarked.
+        Answer.Dismissed -> Unit
+    }
+}
+
+/** Saves what was answered as dose events. A dose whose schedule is gone, such as a deleted medication's, is skipped. */
+private suspend fun recordAnswer(app: MediApp, answer: Answer, keys: Set<String>, source: DoseEventSource) {
+    val schedules = app.database.medicationDao().schedules().first()
+    val zone = ZoneId.systemDefault()
+    val now = Instant.now()
+    val events = keys.mapNotNull { schedules.doseFor(it, zone) }.map { dose ->
+        DoseEvent(
+            id = newId(),
+            profileId = app.profileId,
+            medicationId = dose.schedule.medicationId,
+            scheduleId = dose.schedule.id,
+            scheduledFor = dose.at.toInstant(),
+            action = if (answer == Answer.Taken) DoseAction.Taken else DoseAction.Skipped,
+            occurredAt = now,
+            source = source,
+            createdAt = now,
+        )
+    }
+    if (events.isNotEmpty()) app.database.doseEventDao().insert(events)
 }
 
 /** Keeps the alarm ringing with the app's own sound and vibration, which looking at the phone does not stop. */
