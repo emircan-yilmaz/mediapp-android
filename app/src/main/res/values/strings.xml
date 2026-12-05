@@ -86,6 +86,11 @@
     <string name="every_n_days_hint">Sayım başlangıç tarihinden yapılır.</string>
     <string name="every_hours">Kaç saatte bir?</string>
     <string name="first_dose_at">İlk doz saati</string>
+    <string name="max_doses_per_day">Günde kaç doz? (isteğe bağlı)</string>
+    <string name="max_doses_per_day_hint">Boş bırakırsan dozlar geceye de sarkar.</string>
+    <string name="interval_preview">Günlük dozlar: %1$s</string>
+    <string name="next_day_time">ertesi gün %1$s</string>
+    <string name="interval_night_hint">Gece dozu da var. Gece ilaç almak istemiyorsan günde kaç doz alacağını yaz.</string>
     <string name="shift_on_late_dose">Geç alınırsa sonraki dozlar kaysın</string>
     <string name="shift_on_late_dose_hint">Antibiyotik gibi ilaçlarda dozlar arasındaki süre korunur.</string>
     <string name="min_hours_between">İki doz arası en az (saat)</string>
@@ -152,6 +157,7 @@
     <string name="error_weekdays">En az bir gün seç.</string>
     <string name="error_every_n_days">2 ile 365 arasında bir sayı yaz.</string>
     <string name="error_every_hours">1 ile 72 arasında bir sayı yaz.</string>
+    <string name="error_max_doses_per_day">Bu saat aralığında bu kadar doz olmaz; daha az yaz ya da boş bırak.</string>
     <string name="error_min_hours">1 ile 72 arasında bir sayı yaz ya da boş bırak.</string>
     <string name="error_max_per_day">1 ile 24 arasında bir sayı yaz ya da boş bırak.</string>
     <string name="error_dose_amount">Miktarı yaz, örneğin 1 ya da 0,5.</string>
@@ -165,6 +171,7 @@
     <string name="summary_daily">Her gün · %1$s</string>
     <string name="summary_every_n_days" tools:ignore="PluralsCandidate">%1$d günde bir · %2$s</string>
     <string name="summary_interval" tools:ignore="PluralsCandidate">%1$d saatte bir · ilk doz %2$s</string>
+    <string name="summary_interval_daily" tools:ignore="PluralsCandidate">%1$d saatte bir · günde %2$d doz · ilk doz %3$s</string>
     <string name="starts_on">%1$s tarihinden itibaren</string>
     <string name="summary_min_hours" tools:ignore="PluralsCandidate">en az %1$d saat arayla</string>
     <string name="summary_max_per_day" tools:ignore="PluralsCandidate">24 saatte en fazla %1$d</string>

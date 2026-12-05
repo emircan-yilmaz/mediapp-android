@@ -262,8 +262,17 @@ private fun DraftForm(
                     PickerRow(R.string.first_dose_at, draft.firstDoseAt.toString()) {
                         pickTime = draft.firstDoseAt to { t -> update { it.copy(firstDoseAt = t) } }
                     }
-                    SwitchRow(R.string.shift_on_late_dose, R.string.shift_on_late_dose_hint, draft.shiftOnLateDose) { on ->
-                        update { it.copy(shiftOnLateDose = on) }
+                    Field(
+                        draft.maxDosesPerDay, { v -> update { it.copy(maxDosesPerDay = v.digits(2)) } },
+                        R.string.max_doses_per_day, error = error(DraftError.MaxDosesPerDay),
+                        keyboardType = KeyboardType.Number, hint = R.string.max_doses_per_day_hint,
+                    )
+                    IntervalPreview(draft)
+                    // A daily limit keeps the times fixed, so a late dose cannot move the plan.
+                    if (draft.maxDosesPerDay.isBlank()) {
+                        SwitchRow(R.string.shift_on_late_dose, R.string.shift_on_late_dose_hint, draft.shiftOnLateDose) { on ->
+                            update { it.copy(shiftOnLateDose = on) }
+                        }
                     }
                 }
                 RuleKind.AsNeeded -> {
@@ -394,6 +403,30 @@ private fun DraftForm(
             pick.onPick(it)
             pickDate = null
         }
+    }
+}
+
+/** "Günlük dozlar: 12:00, 20:00, ertesi gün 04:00", so a dose that falls into the night is seen before saving. */
+@Composable
+private fun IntervalPreview(draft: MedicationDraft) {
+    val pattern = draft.intervalPattern()
+    if (pattern.isEmpty()) return
+    val shown = pattern.take(6)
+    val times = shown.map {
+        if (it.dayOffset == 0) it.time.toString() else stringResource(R.string.next_day_time, it.time.toString())
+    }
+    val suffix = if (pattern.size > shown.size) ", …" else ""
+    Text(
+        stringResource(R.string.interval_preview, times.joinToString(", ") + suffix),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (draft.maxDosesPerDay.isBlank() && pattern.any { it.time.hour < 6 }) {
+        Text(
+            stringResource(R.string.interval_night_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -573,6 +606,7 @@ private fun DraftError.message() = when (this) {
     DraftError.Weekdays -> R.string.error_weekdays
     DraftError.EveryNDays -> R.string.error_every_n_days
     DraftError.EveryHours -> R.string.error_every_hours
+    DraftError.MaxDosesPerDay -> R.string.error_max_doses_per_day
     DraftError.MinHoursBetween -> R.string.error_min_hours
     DraftError.MaxPerDay -> R.string.error_max_per_day
     DraftError.DoseAmount -> R.string.error_dose_amount

@@ -36,10 +36,19 @@ sealed interface ScheduleRule {
     @SerialName("everyNDays")
     data class EveryNDays(val n: Int, val times: List<LocalTime>) : ScheduleRule
 
-    /** "Every x hours", counted in real elapsed time. */
+    /**
+     * "Every x hours", counted in real elapsed time. When [maxDosesPerDay] is set, the plan starts again at
+     * [firstDoseAt] every day and stops after that many doses, so the night dose can be left out. A daily limit
+     * fixes the times, so it cannot be combined with [shiftOnLateDose].
+     */
     @Serializable
     @SerialName("interval")
-    data class Interval(val everyHours: Int, val firstDoseAt: LocalTime, val shiftOnLateDose: Boolean) : ScheduleRule
+    data class Interval(
+        val everyHours: Int,
+        val firstDoseAt: LocalTime,
+        val shiftOnLateDose: Boolean,
+        val maxDosesPerDay: Int? = null,
+    ) : ScheduleRule
 
     /** Taken when needed. A limit left out is not written to JSON and is not applied. */
     @Serializable

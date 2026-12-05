@@ -45,6 +45,35 @@ class MedicationDraftTest {
     }
 
     @Test
+    fun `a daily limit must fit the interval and turns the shift off`() {
+        val interval = valid.copy(kind = RuleKind.Interval, everyHours = "8", maxDosesPerDay = "2")
+
+        assertEquals(emptySet<DraftError>(), interval.errors())
+        assertEquals(ScheduleRule.Interval(8, LocalTime.of(8, 0), false, 2), interval.rule())
+        assertEquals(setOf(DraftError.MaxDosesPerDay), interval.copy(maxDosesPerDay = "4").errors())
+        assertEquals(setOf(DraftError.MaxDosesPerDay), interval.copy(maxDosesPerDay = "0").errors())
+        assertEquals(setOf(DraftError.MaxDosesPerDay), interval.copy(everyHours = "25", maxDosesPerDay = "1").errors())
+        assertEquals(emptySet<DraftError>(), interval.copy(maxDosesPerDay = "").errors())
+        assertEquals(emptySet<DraftError>(), interval.copy(everyHours = "25", maxDosesPerDay = "").errors())
+    }
+
+    @Test
+    fun `the interval preview shows the night dose and the daily limit removes it`() {
+        val interval = valid.copy(kind = RuleKind.Interval, everyHours = "8", firstDoseAt = LocalTime.of(12, 0))
+
+        assertEquals(
+            listOf(IntervalDose(0, LocalTime.of(12, 0)), IntervalDose(0, LocalTime.of(20, 0)), IntervalDose(1, LocalTime.of(4, 0))),
+            interval.intervalPattern(),
+        )
+        assertEquals(
+            listOf(IntervalDose(0, LocalTime.of(12, 0)), IntervalDose(0, LocalTime.of(20, 0))),
+            interval.copy(maxDosesPerDay = "2").intervalPattern(),
+        )
+        assertEquals(emptyList<IntervalDose>(), interval.copy(maxDosesPerDay = "4").intervalPattern())
+        assertEquals(emptyList<IntervalDose>(), interval.copy(everyHours = "25").intervalPattern())
+    }
+
+    @Test
     fun `as-needed limits are optional but checked when given`() {
         val asNeeded = valid.copy(kind = RuleKind.AsNeeded)
         assertEquals(emptySet<DraftError>(), asNeeded.errors())
@@ -60,6 +89,7 @@ class MedicationDraftTest {
             valid.copy(kind = RuleKind.Weekly, weekdays = setOf(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), endDate = today.plusDays(10)),
             valid.copy(kind = RuleKind.EveryNDays, everyNDays = "3", doseAmount = "0,5"),
             valid.copy(kind = RuleKind.Interval, everyHours = "12", firstDoseAt = LocalTime.of(9, 30), shiftOnLateDose = false),
+            valid.copy(kind = RuleKind.Interval, everyHours = "8", firstDoseAt = LocalTime.of(12, 0), maxDosesPerDay = "2"),
             valid.copy(kind = RuleKind.AsNeeded, minHoursBetween = "6"),
         )
         for (draft in drafts) {

@@ -36,7 +36,9 @@ fun Schedule.summary(): String {
         is ScheduleRule.Daily -> stringResource(R.string.summary_daily, rule.times.display())
         is ScheduleRule.Weekly -> rule.weekdays.sorted().joinToString(", ") { it.display(short = true) } + " · " + rule.times.display()
         is ScheduleRule.EveryNDays -> stringResource(R.string.summary_every_n_days, rule.n, rule.times.display())
-        is ScheduleRule.Interval -> stringResource(R.string.summary_interval, rule.everyHours, rule.firstDoseAt.toString())
+        is ScheduleRule.Interval -> rule.maxDosesPerDay?.let {
+            stringResource(R.string.summary_interval_daily, rule.everyHours, it, rule.firstDoseAt.toString())
+        } ?: stringResource(R.string.summary_interval, rule.everyHours, rule.firstDoseAt.toString())
         is ScheduleRule.AsNeeded -> listOfNotNull(
             stringResource(R.string.kind_as_needed),
             rule.minHoursBetween?.let { stringResource(R.string.summary_min_hours, it) },

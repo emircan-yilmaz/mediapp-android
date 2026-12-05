@@ -26,6 +26,8 @@ data class MedicationDraft(
     val everyNDays: String = "2",
     val everyHours: String = "8",
     val firstDoseAt: LocalTime = LocalTime.of(8, 0),
+    /** Blank means no daily limit: the interval keeps going through the night. */
+    val maxDosesPerDay: String = "",
     val shiftOnLateDose: Boolean = true,
     val minHoursBetween: String = "",
     val maxPerDay: String = "",
@@ -38,7 +40,10 @@ data class MedicationDraft(
     val instructions: String = "",
 ) : Serializable
 
-enum class DraftError { Name, Times, Weekdays, EveryNDays, EveryHours, MinHoursBetween, MaxPerDay, DoseAmount, DoseUnit, EndDate, ChangeDate }
+enum class DraftError {
+    Name, Times, Weekdays, EveryNDays, EveryHours, MaxDosesPerDay, MinHoursBetween, MaxPerDay, DoseAmount, DoseUnit,
+    EndDate, ChangeDate,
+}
 
 /** Same limits as the backend, so a saved medication is never rejected there. */
 fun MedicationDraft.errors(
@@ -50,7 +55,15 @@ fun MedicationDraft.errors(
     if (kind in TimedKinds && times.isEmpty()) add(DraftError.Times)
     if (kind == RuleKind.Weekly && weekdays.isEmpty()) add(DraftError.Weekdays)
     if (kind == RuleKind.EveryNDays && everyNDays.toIntOrNull() !in 2..365) add(DraftError.EveryNDays)
-    if (kind == RuleKind.Interval && everyHours.toIntOrNull() !in 1..72) add(DraftError.EveryHours)
+    if (kind == RuleKind.Interval) {
+        val hours = everyHours.toIntOrNull()
+        if (hours !in 1..72) add(DraftError.EveryHours)
+        // A daily limit only makes sense when the interval is a day at most and the doses fit within a day.
+        if (maxDosesPerDay.isNotBlank() && hours != null && hours in 1..72) {
+            val max = maxDosesPerDay.toIntOrNull()
+            if (max == null || max !in 1..24 || hours > 24 || max > 24 / hours) add(DraftError.MaxDosesPerDay)
+        }
+    }
     if (kind == RuleKind.AsNeeded && minHoursBetween.isNotBlank() && minHoursBetween.toIntOrNull() !in 1..72) {
         add(DraftError.MinHoursBetween)
     }
@@ -72,8 +85,36 @@ fun MedicationDraft.rule(): ScheduleRule = when (kind) {
     RuleKind.Daily -> ScheduleRule.Daily(times)
     RuleKind.Weekly -> ScheduleRule.Weekly(weekdays.sorted(), times)
     RuleKind.EveryNDays -> ScheduleRule.EveryNDays(everyNDays.toInt(), times)
-    RuleKind.Interval -> ScheduleRule.Interval(everyHours.toInt(), firstDoseAt, shiftOnLateDose)
+    RuleKind.Interval -> {
+        val max = maxDosesPerDay.toIntOrNull()
+        ScheduleRule.Interval(everyHours.toInt(), firstDoseAt, shiftOnLateDose && max == null, max)
+    }
     RuleKind.AsNeeded -> ScheduleRule.AsNeeded(minHoursBetween.toIntOrNull(), maxPerDay.toIntOrNull())
+}
+
+/** A dose in the form's interval preview; [dayOffset] is 1 for a dose after midnight of the first day. */
+data class IntervalDose(val dayOffset: Int, val time: LocalTime)
+
+/**
+ * The clock times one day's interval plan would use, for the form's preview. With no daily limit the pattern
+ * covers the 24 hours from [firstDoseAt], so a dose that falls into the night shows up.
+ */
+fun MedicationDraft.intervalPattern(): List<IntervalDose> {
+    val hours = everyHours.toIntOrNull()?.takeIf { it in 1..72 } ?: return emptyList()
+    val max = maxDosesPerDay.toIntOrNull()
+    val count = if (maxDosesPerDay.isBlank()) {
+        // More than a day between doses has no daily pattern; a "daily doses" preview would mislead.
+        if (hours > 24) return emptyList()
+        (24 + hours - 1) / hours
+    } else {
+        if (max == null || max !in 1..24 || hours > 24 || max > 24 / hours) return emptyList()
+        max
+    }
+    val firstMinutes = firstDoseAt.hour * 60 + firstDoseAt.minute
+    return (0 until count).map { i ->
+        val total = firstMinutes + i * hours * 60
+        IntervalDose(total / (24 * 60), LocalTime.of(total / 60 % 24, total % 60))
+    }
 }
 
 /** Whether the rule or the dose differs from [schedule]; these changes start a new schedule version. */
@@ -186,6 +227,7 @@ fun draftOf(
             everyHours = rule.everyHours.toString(),
             firstDoseAt = rule.firstDoseAt,
             shiftOnLateDose = rule.shiftOnLateDose,
+            maxDosesPerDay = rule.maxDosesPerDay?.toString().orEmpty(),
         )
         is ScheduleRule.AsNeeded -> draft.copy(
             kind = RuleKind.AsNeeded,
