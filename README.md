@@ -55,4 +55,4 @@ Medication data is health data, so none of it goes to Google Drive backups. Movi
 
 ## Licenses
 
-The Figtree font is under the SIL Open Font License 1.1 and the Phosphor icons under the MIT License. Their texts are in `licenses/`.
+The Figtree font is under the SIL Open Font License 1.1 and the Phosphor icons under the MIT License. Their texts are in `licenses/`. The bundled Health Icons are in the public domain under CC0 1.0 Universal; their source and license link are in `licenses/healthicons-CC0.txt`.

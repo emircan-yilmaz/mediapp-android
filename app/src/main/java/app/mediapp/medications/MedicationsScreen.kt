@@ -150,7 +150,11 @@ private fun MedicationRow(
                 Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_pill_fill), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(
+                    painterResource(medication.form.icon()),
+                    contentDescription = stringResource(medication.form.label()),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {

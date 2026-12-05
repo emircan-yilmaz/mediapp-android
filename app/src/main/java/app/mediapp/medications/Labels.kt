@@ -62,6 +62,21 @@ fun MedicationForm.label() = when (this) {
     MedicationForm.Other -> R.string.form_other
 }
 
+/** The list's icon for the form. Tablet and capsule are both swallowed, but their shapes differ. */
+fun MedicationForm.icon() = when (this) {
+    MedicationForm.Tablet -> R.drawable.ic_tablet_fill
+    MedicationForm.Capsule -> R.drawable.ic_pill_fill
+    MedicationForm.Syrup -> R.drawable.ic_syrup_fill
+    MedicationForm.Drops -> R.drawable.ic_drop_fill
+    MedicationForm.Spray -> R.drawable.ic_spray_fill
+    MedicationForm.Inhaler -> R.drawable.ic_inhaler_fill
+    MedicationForm.Injection -> R.drawable.ic_syringe_fill
+    MedicationForm.Cream -> R.drawable.ic_cream_fill
+    MedicationForm.Patch -> R.drawable.ic_bandaid_fill
+    MedicationForm.Suppository -> R.drawable.ic_suppository_fill
+    MedicationForm.Other -> R.drawable.ic_question_fill
+}
+
 fun MedicationForm.defaultUnit() = when (this) {
     MedicationForm.Tablet -> R.string.unit_tablet
     MedicationForm.Capsule -> R.string.unit_capsule
