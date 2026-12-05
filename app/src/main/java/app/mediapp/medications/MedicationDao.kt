@@ -22,14 +22,7 @@ interface MedicationDao {
     @Upsert
     suspend fun upsert(medication: Medication)
 
-    @Upsert
-    suspend fun upsert(schedule: Schedule)
-
-    /** Both rows in one transaction, so a medication is never saved without its schedule. */
-    @Upsert
-    suspend fun upsert(medication: Medication, schedule: Schedule)
-
-    /** In one transaction, like the single-schedule version above. */
+    /** One transaction, so a medication is never saved without its schedule. */
     @Upsert
     suspend fun upsert(medication: Medication, schedules: List<Schedule>)
 }

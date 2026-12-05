@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -54,40 +55,73 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.mediapp.R
+import app.mediapp.doses.DoseEvent
+import app.mediapp.doses.DoseEventDao
 import app.mediapp.ui.ChoiceList
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlinx.coroutines.launch
 
 private typealias Change = (MedicationDraft) -> MedicationDraft
 
+/** A date picker's start, which days it allows and what to do with the chosen day. */
+private class DatePick(
+    val initial: LocalDate,
+    val selectable: (LocalDate) -> Boolean,
+    val onPick: (LocalDate) -> Unit,
+)
+
 /** Adds a medication when [medicationId] is null, edits it otherwise. */
 @Composable
-fun MedicationEditScreen(dao: MedicationDao, profileId: String, medicationId: String?, onDone: () -> Unit) {
+fun MedicationEditScreen(
+    dao: MedicationDao,
+    doseEventDao: DoseEventDao,
+    profileId: String,
+    medicationId: String?,
+    onDone: () -> Unit,
+) {
     val units = MedicationForm.entries.associateWith { stringResource(it.defaultUnit()) }
     fun newDraft(form: MedicationForm = MedicationForm.Tablet) =
         MedicationDraft(form = form, doseUnit = units.getValue(form), startDate = LocalDate.now())
     // Saveable: the typed values survive turning the phone and the app being sent to the background.
     var draft by rememberSaveable { mutableStateOf(if (medicationId == null) newDraft() else null) }
-    // The saved row when editing; null when adding and while it loads.
+    // The saved rows when editing; null when adding and while they load.
     var saved by remember { mutableStateOf<Medication?>(null) }
+    var savedSchedule by remember { mutableStateOf<Schedule?>(null) }
+    var previous by remember { mutableStateOf<Schedule?>(null) }
+    var events by remember { mutableStateOf<List<DoseEvent>>(emptyList()) }
+    val today = LocalDate.now()
+    val zone = ZoneId.systemDefault()
     LaunchedEffect(medicationId) {
         if (medicationId == null) return@LaunchedEffect
         val medication = dao.medication(medicationId) ?: return@LaunchedEffect onDone()
         saved = medication
+        // shortcut: only the newest schedule is edited; older versions stay as history.
+        val schedules = dao.schedulesOf(medicationId)
+        val schedule = schedules.maxByOrNull { it.startDate }
+        val savedEvents = doseEventDao.forMedication(medicationId)
+        savedSchedule = schedule
+        previous = schedules.filter { it.id != schedule?.id }.maxByOrNull { it.startDate }
+        events = savedEvents
         // After the phone is turned the draft is already there, with whatever the user had typed.
         if (draft != null) return@LaunchedEffect
-        // shortcut: only the first schedule is edited; the app creates one per medication for now.
-        draft = dao.schedulesOf(medicationId).firstOrNull()?.let { draftOf(medication, it) }
+        draft = schedule?.let { draftOf(medication, it, today, recordedTimesOn(it, today, savedEvents, zone)) }
             ?: newDraft(medication.form).copy(name = medication.name, strength = medication.strength.orEmpty())
     }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val current = draft
+    // Only a change to the rule or the dose starts a new version, and only after the schedule has begun.
+    val versioning = current != null && savedSchedule?.let { it.startDate <= today && current.planChanged(it) } == true
+    val recordedToday = savedSchedule?.let { recordedTimesOn(it, today, events, zone) }.orEmpty()
+    // A day with an answer today stays on the old plan; the replacement can begin tomorrow at the earliest.
+    val earliestChangeDate = if (recordedToday.isEmpty()) today else today.plusDays(1)
+    val errors = current?.errors(versioning = versioning, earliestChangeDate = earliestChangeDate).orEmpty()
 
     // Runs one database change, then closes the screen. A second tap meanwhile does nothing, so a double tap
     // cannot save a new medication twice under two ids.
@@ -121,23 +155,25 @@ fun MedicationEditScreen(dao: MedicationDao, profileId: String, medicationId: St
         },
         bottomBar = {
             if (current != null) {
-                SaveBar(showErrors && current.errors().isNotEmpty(), enabled = !busy) {
-                    if (current.errors().isNotEmpty()) {
+                SaveBar(showErrors && errors.isNotEmpty(), enabled = !busy) {
+                    if (errors.isNotEmpty()) {
                         showErrors = true
                         return@SaveBar
                     }
                     finish {
                         val medication = medicationId?.let { dao.medication(it) }
-                        val schedule = medicationId?.let { dao.schedulesOf(it).firstOrNull() }
-                        val (m, s) = current.toRows(profileId, medication, schedule, Instant.now())
-                        dao.upsert(m, s)
+                        val (m, schedules) = current.toRows(profileId, medication, savedSchedule, Instant.now(), previous)
+                        dao.upsert(m, schedules)
                     }
                 }
             }
         },
     ) { padding ->
         if (current != null) {
-            DraftForm(current, showErrors, units, archived = saved?.archivedAt != null, Modifier.padding(padding)) { change ->
+            DraftForm(
+                current, showErrors, versioning, savedSchedule, previous, events, recordedToday, earliestChangeDate,
+                units, archived = saved?.archivedAt != null, Modifier.padding(padding),
+            ) { change ->
                 draft = draft?.let(change)
             }
         }
@@ -149,16 +185,23 @@ fun MedicationEditScreen(dao: MedicationDao, profileId: String, medicationId: St
 private fun DraftForm(
     draft: MedicationDraft,
     showErrors: Boolean,
+    versioning: Boolean,
+    schedule: Schedule?,
+    previous: Schedule?,
+    events: List<DoseEvent>,
+    recordedToday: List<LocalTime>,
+    earliestChangeDate: LocalDate,
     units: Map<MedicationForm, String>,
     archived: Boolean,
     modifier: Modifier = Modifier,
     update: (Change) -> Unit,
 ) {
-    val errors = if (showErrors) draft.errors() else emptySet()
+    val zone = ZoneId.systemDefault()
+    val errors = if (showErrors) draft.errors(versioning = versioning, earliestChangeDate = earliestChangeDate) else emptySet()
     fun error(e: DraftError) = if (e in errors) e.message() else null
     // The open picker: the value it starts from and what to do with the chosen one.
     var pickTime by remember { mutableStateOf<Pair<LocalTime, (LocalTime) -> Unit>?>(null) }
-    var pickDate by remember { mutableStateOf<Pair<LocalDate, (LocalDate) -> Unit>?>(null) }
+    var pickDate by remember { mutableStateOf<DatePick?>(null) }
 
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(16.dp),
@@ -278,15 +321,61 @@ private fun DraftForm(
         }
 
         Section(R.string.section_dates) {
-            PickerRow(R.string.start_date, draft.startDate.display()) {
-                pickDate = draft.startDate to { d -> update { it.copy(startDate = d) } }
+            val changeDate = draft.changeDate
+            // Every saved schedule can move its first day; a version also moves the previous version's end.
+            val startSelectable: (LocalDate) -> Boolean = { d ->
+                val saved = schedule
+                if (saved == null || (draft.endDate != null && d > draft.endDate)) {
+                    false
+                } else {
+                    val before = previous
+                    if (before != null) canStartOn(d, saved, before, events, zone) else canMoveFirstStart(d, saved, events, zone)
+                }
             }
+            when {
+                versioning && changeDate != null -> {
+                    PickerRow(R.string.change_date, changeDate.display()) {
+                        pickDate = DatePick(changeDate, { it >= earliestChangeDate }) { d -> update { it.copy(changeDate = d) } }
+                    }
+                    if (recordedToday.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.recorded_dose_note, recordedToday.joinToString(", ")),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.change_date_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ErrorText(error(DraftError.ChangeDate))
+                }
+                schedule != null -> {
+                    PickerRow(R.string.start_date, draft.startDate.display()) {
+                        pickDate = DatePick(draft.startDate, startSelectable) { d -> update { it.copy(startDate = d) } }
+                    }
+                    if (previous != null) {
+                        Text(
+                            stringResource(R.string.start_date_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                else -> {
+                    PickerRow(R.string.start_date, draft.startDate.display()) {
+                        pickDate = DatePick(draft.startDate, { true }) { d -> update { it.copy(startDate = d) } }
+                    }
+                }
+            }
+            val endMin = if (versioning) changeDate ?: draft.startDate else draft.startDate
             PickerRow(
                 R.string.end_date,
                 draft.endDate?.display() ?: stringResource(R.string.no_end_date),
                 onClear = if (draft.endDate != null) ({ update { it.copy(endDate = null) } }) else null,
             ) {
-                pickDate = (draft.endDate ?: draft.startDate) to { d -> update { it.copy(endDate = d) } }
+                pickDate = DatePick(draft.endDate ?: changeDate ?: draft.startDate, { it >= endMin }) { d -> update { it.copy(endDate = d) } }
             }
             ErrorText(error(DraftError.EndDate))
         }
@@ -300,8 +389,11 @@ private fun DraftForm(
     pickTime?.let { (initial, onPick) ->
         TimeDialog(initial, onDismiss = { pickTime = null }) { onPick(it); pickTime = null }
     }
-    pickDate?.let { (initial, onPick) ->
-        DateDialog(initial, onDismiss = { pickDate = null }) { onPick(it); pickDate = null }
+    pickDate?.let { pick ->
+        DateDialog(pick.initial, onDismiss = { pickDate = null }, selectable = pick.selectable) {
+            pick.onPick(it)
+            pickDate = null
+        }
     }
 }
 
@@ -443,22 +535,35 @@ private fun TimeDialog(initial: LocalTime, onDismiss: () -> Unit, onPick: (Local
 }
 
 @Composable
-private fun DateDialog(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+private fun DateDialog(
+    initial: LocalDate,
+    onDismiss: () -> Unit,
+    selectable: (LocalDate) -> Boolean,
+    onPick: (LocalDate) -> Unit,
+) {
     // The picker works in UTC milliseconds; converting through UTC both ways keeps the day from shifting.
-    val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = selectable(utcDate(utcTimeMillis))
+        },
+    )
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = {
-                val millis = state.selectedDateMillis
-                if (millis == null) onDismiss() else onPick(Instant.ofEpochMilli(millis).atOffset(ZoneOffset.UTC).toLocalDate())
-            }) { Text(stringResource(R.string.ok)) }
+            val selected = state.selectedDateMillis
+            TextButton(
+                onClick = { if (selected == null) onDismiss() else onPick(utcDate(selected)) },
+                enabled = selected != null && selectable(utcDate(selected)),
+            ) { Text(stringResource(R.string.ok)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     ) {
         DatePicker(state)
     }
 }
+
+private fun utcDate(millis: Long) = Instant.ofEpochMilli(millis).atOffset(ZoneOffset.UTC).toLocalDate()
 
 private fun String.digits(max: Int) = filter(Char::isDigit).take(max)
 
@@ -473,4 +578,5 @@ private fun DraftError.message() = when (this) {
     DraftError.DoseAmount -> R.string.error_dose_amount
     DraftError.DoseUnit -> R.string.error_dose_unit
     DraftError.EndDate -> R.string.error_end_date
+    DraftError.ChangeDate -> R.string.error_change_date
 }

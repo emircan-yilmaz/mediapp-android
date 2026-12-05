@@ -14,6 +14,7 @@ Early, but the medication flow works on the phone:
 - Reminders: one alarm for the next dose, a full screen alarm over the lock screen, snooze, a notification fallback, and the alarm is set again after a reboot or a clock change
 - Samsung battery guidance, since sleeping apps can delay an alarm
 - Dose answers: Taken and Skip are stored as events, and the Today tab lists today's planned doses with their state
+- Schedule versions: changing the time or dose ends the current schedule before the chosen day and starts a new one on it. The change starts today unless a dose was already answered today, then the earliest day is tomorrow. A saved schedule's start can move as long as no answered dose changes plan; in a version, the plan before it ends a day earlier. Past doses keep the plan they were taken under
 - The calendar: a month view with a mark for each day, the chosen day's planned and off-plan doses, and as-needed medications with their next allowed time
 - A local database for medications, schedules and dose events
 - The theme: warm beige with a dusty rose accent, in light and dark, with a setting to follow the phone or pick one

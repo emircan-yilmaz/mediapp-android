@@ -124,7 +124,7 @@ private fun Screens(app: MediApp, themeMode: ThemeMode, onThemeModeChange: (Them
                 Home(app.profileId, themeMode, onThemeModeChange, dao, doseEvents) { id -> backStack.add(MedicationRoute(id)) }
             }
             entry<MedicationRoute> { route ->
-                MedicationEditScreen(dao, app.profileId, route.id) { backStack.removeLastOrNull() }
+                MedicationEditScreen(dao, doseEvents, app.profileId, route.id) { backStack.removeLastOrNull() }
             }
         },
     )

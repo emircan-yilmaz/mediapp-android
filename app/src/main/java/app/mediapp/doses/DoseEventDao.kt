@@ -12,6 +12,10 @@ interface DoseEventDao {
     @Query("SELECT * FROM dose_events")
     fun all(): Flow<List<DoseEvent>>
 
+    /** Every event of one medication; the edit screen checks them before moving a plan boundary. */
+    @Query("SELECT * FROM dose_events WHERE medicationId = :medicationId")
+    suspend fun forMedication(medicationId: String): List<DoseEvent>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(events: List<DoseEvent>)
 }

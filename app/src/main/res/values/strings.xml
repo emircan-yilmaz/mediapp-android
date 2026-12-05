@@ -103,6 +103,10 @@
 
     <string name="section_dates">Tarihler</string>
     <string name="start_date">Başlangıç</string>
+    <string name="start_date_hint">Önceki plan bu tarihten bir gün önce biter.</string>
+    <string name="change_date">Bu tarihten itibaren</string>
+    <string name="change_date_hint">Yeni plan bu tarihten sonraki dozlara uygulanır.</string>
+    <string name="recorded_dose_note">Bugün saat %1$s için kaydınız var. Yeni plan en erken yarından geçerli olabilir; bu kayıt korunur.</string>
     <string name="end_date">Bitiş</string>
     <string name="no_end_date">Süresiz</string>
     <string name="clear_end_date">Bitiş tarihini kaldır</string>
@@ -152,7 +156,8 @@
     <string name="error_max_per_day">1 ile 24 arasında bir sayı yaz ya da boş bırak.</string>
     <string name="error_dose_amount">Miktarı yaz, örneğin 1 ya da 0,5.</string>
     <string name="error_dose_unit">Birimi yaz, örneğin tablet ya da ml.</string>
-    <string name="error_end_date">Bitiş, başlangıçtan önce olamaz.</string>
+    <string name="error_end_date">Bitiş tarihi, planın başlangıcından önce olamaz.</string>
+    <string name="error_change_date">Değişiklik bu tarihte başlayamaz; daha ileri bir tarih seç.</string>
     <string name="fix_errors">İşaretli alanları düzelt.</string>
 
     <!-- One line under the medication's name in the list, e.g. "1 tablet · Her gün · 08:00, 20:00".
@@ -160,6 +165,7 @@
     <string name="summary_daily">Her gün · %1$s</string>
     <string name="summary_every_n_days" tools:ignore="PluralsCandidate">%1$d günde bir · %2$s</string>
     <string name="summary_interval" tools:ignore="PluralsCandidate">%1$d saatte bir · ilk doz %2$s</string>
+    <string name="starts_on">%1$s tarihinden itibaren</string>
     <string name="summary_min_hours" tools:ignore="PluralsCandidate">en az %1$d saat arayla</string>
     <string name="summary_max_per_day" tools:ignore="PluralsCandidate">24 saatte en fazla %1$d</string>
 </resources>

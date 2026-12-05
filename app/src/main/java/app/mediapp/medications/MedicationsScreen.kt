@@ -62,7 +62,8 @@ fun MedicationsScreen(dao: MedicationDao, snackbar: SnackbarHostState, onOpen: (
     if (schedules.any { it.medicationId in active && it.rule !is ScheduleRule.AsNeeded }) ReminderPermissionCard()
     MedicationList(
         loaded,
-        schedules.groupBy { it.medicationId },
+        // shortcut: only the newest version is listed; older ones stay as history.
+        schedules.groupBy { it.medicationId }.mapValues { (_, versions) -> versions.maxBy { it.startDate } },
         onOpen,
         onArchiveChange = { medication, archived ->
             scope.launch {
@@ -84,7 +85,7 @@ fun MedicationsScreen(dao: MedicationDao, snackbar: SnackbarHostState, onOpen: (
 @Composable
 private fun MedicationList(
     medications: List<Medication>,
-    schedules: Map<String, List<Schedule>>,
+    schedules: Map<String, Schedule>,
     onOpen: (String) -> Unit,
     onArchiveChange: (Medication, Boolean) -> Unit,
     onDelete: (Medication) -> Unit,
@@ -92,7 +93,7 @@ private fun MedicationList(
     @Composable
     fun Card(medication: Medication) = MedicationRow(
         medication,
-        schedules[medication.id].orEmpty(),
+        schedules[medication.id],
         onClick = { onOpen(medication.id) },
         onArchiveChange = { onArchiveChange(medication, it) },
         onDelete = { onDelete(medication) },
@@ -131,7 +132,7 @@ private fun MedicationList(
 @Composable
 private fun MedicationRow(
     medication: Medication,
-    schedules: List<Schedule>,
+    schedule: Schedule?,
     onClick: () -> Unit,
     onArchiveChange: (Boolean) -> Unit,
     onDelete: () -> Unit,
@@ -162,8 +163,15 @@ private fun MedicationRow(
                     )
                     MedicationMenu(medication, onArchiveChange, onDelete)
                 }
-                schedules.forEach {
+                schedule?.let {
                     Text(it.summary(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (it.startDate > LocalDate.now()) {
+                        Text(
+                            stringResource(R.string.starts_on, it.startDate.display()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
         }
@@ -186,9 +194,9 @@ private fun MedicationListPreview() {
             MedicationList(
                 listOf(medication("1", "Beloc", "50 mg"), medication("2", "Parol", "500 mg"), medication("3", "Augmentin", null).copy(archivedAt = now)),
                 mapOf(
-                    "1" to listOf(schedule("1", ScheduleRule.Daily(listOf(LocalTime.of(8, 0), LocalTime.of(20, 0))))),
-                    "2" to listOf(schedule("2", ScheduleRule.AsNeeded(6, 4))),
-                    "3" to listOf(schedule("3", ScheduleRule.Interval(12, LocalTime.of(9, 0), true), unit = "ml")),
+                    "1" to schedule("1", ScheduleRule.Daily(listOf(LocalTime.of(8, 0), LocalTime.of(20, 0)))),
+                    "2" to schedule("2", ScheduleRule.AsNeeded(6, 4)),
+                    "3" to schedule("3", ScheduleRule.Interval(12, LocalTime.of(9, 0), true), unit = "ml"),
                 ),
                 onOpen = {}, onArchiveChange = { _, _ -> }, onDelete = {},
             )

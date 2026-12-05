@@ -33,13 +33,19 @@ data class MedicationDraft(
     val doseUnit: String,
     val startDate: LocalDate,
     val endDate: LocalDate? = null,
+    /** The day the next schedule version starts; set while editing a schedule that has already begun. */
+    val changeDate: LocalDate? = null,
     val instructions: String = "",
 ) : Serializable
 
-enum class DraftError { Name, Times, Weekdays, EveryNDays, EveryHours, MinHoursBetween, MaxPerDay, DoseAmount, DoseUnit, EndDate }
+enum class DraftError { Name, Times, Weekdays, EveryNDays, EveryHours, MinHoursBetween, MaxPerDay, DoseAmount, DoseUnit, EndDate, ChangeDate }
 
 /** Same limits as the backend, so a saved medication is never rejected there. */
-fun MedicationDraft.errors(): Set<DraftError> = buildSet {
+fun MedicationDraft.errors(
+    today: LocalDate = LocalDate.now(),
+    versioning: Boolean = false,
+    earliestChangeDate: LocalDate = today,
+): Set<DraftError> = buildSet {
     if (name.isBlank()) add(DraftError.Name)
     if (kind in TimedKinds && times.isEmpty()) add(DraftError.Times)
     if (kind == RuleKind.Weekly && weekdays.isEmpty()) add(DraftError.Weekdays)
@@ -52,6 +58,11 @@ fun MedicationDraft.errors(): Set<DraftError> = buildSet {
     if (parseAmount(doseAmount) == null) add(DraftError.DoseAmount)
     if (doseUnit.isBlank()) add(DraftError.DoseUnit)
     if (endDate != null && endDate < startDate) add(DraftError.EndDate)
+    if (versioning) {
+        // The replacement begins on the first day that no recorded dose depends on.
+        if (changeDate == null || changeDate < earliestChangeDate) add(DraftError.ChangeDate)
+        if (changeDate != null && endDate != null && endDate < changeDate) add(DraftError.EndDate)
+    }
 }
 
 val TimedKinds = setOf(RuleKind.Daily, RuleKind.Weekly, RuleKind.EveryNDays)
@@ -65,33 +76,92 @@ fun MedicationDraft.rule(): ScheduleRule = when (kind) {
     RuleKind.AsNeeded -> ScheduleRule.AsNeeded(minHoursBetween.toIntOrNull(), maxPerDay.toIntOrNull())
 }
 
+/** Whether the rule or the dose differs from [schedule]; these changes start a new schedule version. */
+fun MedicationDraft.planChanged(schedule: Schedule): Boolean =
+    errors().isEmpty() &&
+        (rule() != schedule.rule || parseAmount(doseAmount) != schedule.doseAmount || doseUnit.trim() != schedule.doseUnit)
+
 /**
  * The rows to save. [medication] and [schedule] are the saved rows when editing and null when adding; their
  * fields that the screen does not show (notes, archive date...) are kept as they are.
  *
- * shortcut: the schedule is changed in place. Once doses are recorded, a change should end this schedule and
- * start a new one from that day, so past doses keep the plan they were taken under.
+ * When the rule or the dose changes on a schedule that has already begun, the old row ends the day before
+ * [MedicationDraft.changeDate] and a new row starts on it, so past doses keep the plan they were taken under.
+ * Moving the start of a version also moves [previous]'s end, so the two plans stay in order.
  */
-fun MedicationDraft.toRows(profileId: String, medication: Medication?, schedule: Schedule?, now: Instant): Pair<Medication, Schedule> {
+fun MedicationDraft.toRows(
+    profileId: String,
+    medication: Medication?,
+    schedule: Schedule?,
+    now: Instant,
+    previous: Schedule? = null,
+): Pair<Medication, List<Schedule>> {
     val rule = rule()
     val amount = parseAmount(doseAmount)!!
+    val unit = doseUnit.trim()
+    val instructions = instructions.trim().ifEmpty { null }
     val m = medication ?: Medication(id = newId(), profileId = profileId, name = name, form = form, createdAt = now, updatedAt = now)
-    val s = schedule ?: Schedule(
-        id = newId(), medicationId = m.id, startDate = startDate, doseAmount = amount, doseUnit = doseUnit, rule = rule,
-        createdAt = now, updatedAt = now,
-    )
-    return m.copy(name = name.trim(), strength = strength.trim().ifEmpty { null }, form = form, updatedAt = now) to s.copy(
-        startDate = startDate,
+    val saved = m.copy(name = name.trim(), strength = strength.trim().ifEmpty { null }, form = form, updatedAt = now)
+
+    if (schedule == null) {
+        val s = Schedule(
+            id = newId(), medicationId = m.id, startDate = startDate, endDate = endDate,
+            doseAmount = amount, doseUnit = unit, instructions = instructions, rule = rule,
+            createdAt = now, updatedAt = now,
+        )
+        return saved to listOf(s)
+    }
+
+    val planChanged = schedule.rule != rule || schedule.doseAmount != amount || schedule.doseUnit != unit
+    val startMoved = schedule.startDate != startDate
+    val changed = planChanged || schedule.endDate != endDate || schedule.instructions != instructions || startMoved
+    if (!changed) return saved to listOf(schedule)
+
+    if (planChanged && changeDate != null && changeDate > schedule.startDate) {
+        // A start move made before the rule change still applies to the days the old plan keeps.
+        val oldStart = if (startMoved && startDate < changeDate) startDate else schedule.startDate
+        val previousEnd = if (oldStart != schedule.startDate && previous != null) {
+            previous.copy(endDate = oldStart.minusDays(1), updatedAt = now)
+        } else {
+            null
+        }
+        val ended = schedule.copy(
+            startDate = oldStart,
+            endDate = schedule.endDate?.let { minOf(it, changeDate.minusDays(1)) } ?: changeDate.minusDays(1),
+            updatedAt = now,
+        )
+        val started = Schedule(
+            id = newId(), medicationId = m.id, startDate = changeDate, endDate = endDate,
+            doseAmount = amount, doseUnit = unit, instructions = instructions, rule = rule,
+            createdAt = now, updatedAt = now,
+        )
+        return saved to listOfNotNull(previousEnd, ended, started)
+    }
+
+    val updated = schedule.copy(
+        startDate = if (startMoved) startDate else schedule.startDate,
         endDate = endDate,
         doseAmount = amount,
-        doseUnit = doseUnit.trim(),
-        instructions = instructions.trim().ifEmpty { null },
+        doseUnit = unit,
+        instructions = instructions,
         rule = rule,
         updatedAt = now,
     )
+    val previousEnd = if (startMoved && previous != null) {
+        previous.copy(endDate = startDate.minusDays(1), updatedAt = now)
+    } else {
+        null
+    }
+    return saved to listOfNotNull(previousEnd, updated)
 }
 
-fun draftOf(medication: Medication, schedule: Schedule): MedicationDraft {
+/** Loads the saved schedule into the form. A change to a started schedule begins today, or tomorrow if [recordedToday] has an answer. */
+fun draftOf(
+    medication: Medication,
+    schedule: Schedule,
+    today: LocalDate = LocalDate.now(),
+    recordedToday: List<LocalTime> = emptyList(),
+): MedicationDraft {
     val draft = MedicationDraft(
         name = medication.name,
         strength = medication.strength.orEmpty(),
@@ -100,6 +170,11 @@ fun draftOf(medication: Medication, schedule: Schedule): MedicationDraft {
         doseUnit = schedule.doseUnit,
         startDate = schedule.startDate,
         endDate = schedule.endDate,
+        changeDate = if (schedule.startDate <= today) {
+            if (recordedToday.isEmpty()) today else today.plusDays(1)
+        } else {
+            null
+        },
         instructions = schedule.instructions.orEmpty(),
     )
     return when (val rule = schedule.rule) {
