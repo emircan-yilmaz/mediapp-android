@@ -126,8 +126,8 @@ fun MedicationDraft.planChanged(schedule: Schedule): Boolean =
  * The rows to save. [medication] and [schedule] are the saved rows when editing and null when adding; their
  * fields that the screen does not show (notes, archive date...) are kept as they are.
  *
- * When the rule or the dose changes on a schedule that has already begun, the old row ends the day before
- * [MedicationDraft.changeDate] and a new row starts on it, so past doses keep the plan they were taken under.
+ * When the rule or the dose changes and the plan has days before [MedicationDraft.changeDate], the old row ends the
+ * day before it and a new row starts on it, so past doses keep the plan they were taken under.
  * Moving the start of a version also moves [previous]'s end, so the two plans stay in order.
  */
 fun MedicationDraft.toRows(
@@ -158,16 +158,16 @@ fun MedicationDraft.toRows(
     val changed = planChanged || schedule.endDate != endDate || schedule.instructions != instructions || startMoved
     if (!changed) return saved to listOf(schedule)
 
-    if (planChanged && changeDate != null && changeDate > schedule.startDate) {
+    // A start moved to the change date or later leaves no day for the old plan; the whole plan moves instead.
+    if (planChanged && changeDate != null && startDate < changeDate) {
         // A start move made before the rule change still applies to the days the old plan keeps.
-        val oldStart = if (startMoved && startDate < changeDate) startDate else schedule.startDate
-        val previousEnd = if (oldStart != schedule.startDate && previous != null) {
-            previous.copy(endDate = oldStart.minusDays(1), updatedAt = now)
+        val previousEnd = if (startMoved && previous != null) {
+            previous.copy(endDate = startDate.minusDays(1), updatedAt = now)
         } else {
             null
         }
         val ended = schedule.copy(
-            startDate = oldStart,
+            startDate = startDate,
             endDate = schedule.endDate?.let { minOf(it, changeDate.minusDays(1)) } ?: changeDate.minusDays(1),
             updatedAt = now,
         )

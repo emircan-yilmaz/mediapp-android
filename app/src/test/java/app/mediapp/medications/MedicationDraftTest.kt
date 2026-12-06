@@ -290,6 +290,19 @@ class MedicationDraftTest {
     }
 
     @Test
+    fun `a start moved past the change moves the whole plan`() {
+        val (medication, saved) = valid.toRows("profile", null, null, now)
+        val started = saved.single().copy(startDate = today.minusDays(10))
+        val later = now.plusSeconds(60)
+        val (_, schedules) = draftOf(medication, started, today)
+            .copy(startDate = today.plusDays(1), doseAmount = "2")
+            .toRows("profile", medication, started, later)
+
+        // No day before the new start keeps a plan, so nothing is left for an old version.
+        assertEquals(listOf(started.copy(startDate = today.plusDays(1), doseAmount = 2.0, updatedAt = later)), schedules)
+    }
+
+    @Test
     fun `a change starts on the earliest day no answer depends on`() {
         assertEquals(emptySet<DraftError>(), valid.copy(changeDate = today).errors(today, versioning = true))
         assertEquals(setOf(DraftError.ChangeDate), valid.copy(changeDate = today.minusDays(1)).errors(today, versioning = true))

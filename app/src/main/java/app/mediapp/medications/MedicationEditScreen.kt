@@ -116,8 +116,10 @@ fun MedicationEditScreen(
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val current = draft
-    // Only a change to the rule or the dose starts a new version, and only after the schedule has begun.
-    val versioning = current != null && savedSchedule?.let { it.startDate <= today && current.planChanged(it) } == true
+    // Only a change to the rule or the dose starts a new version, and only when the plan has begun and its start was
+    // not moved past today: such a start moves the whole plan, so the start date stays on screen.
+    val versioning = current != null &&
+        savedSchedule?.let { it.startDate <= today && current.startDate <= today && current.planChanged(it) } == true
     val recordedToday = savedSchedule?.let { recordedTimesOn(it, today, events, zone) }.orEmpty()
     // A day with an answer today stays on the old plan; the replacement can begin tomorrow at the earliest.
     val earliestChangeDate = if (recordedToday.isEmpty()) today else today.plusDays(1)
