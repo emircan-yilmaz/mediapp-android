@@ -61,8 +61,11 @@ private fun every(
     val windowStart = first.atStartOfDay(zone).toInstant()
     val windowEnd = last.plusDays(1).atStartOfDay(zone).toInstant()
 
-    // A daily limit restarts the plan at firstDoseAt every day, so one day cannot move the next.
-    if (rule.maxDosesPerDay != null) return everyDayAtMost(rule, first, last, zone, windowStart, windowEnd)
+    // A daily limit restarts the plan at firstDoseAt every day, so one day cannot move the next. The day before the
+    // window is planned too, because its last doses can fall after midnight.
+    if (rule.maxDosesPerDay != null) {
+        return everyDayAtMost(rule, maxOf(first.minusDays(1), startDate), last, zone, windowStart, windowEnd)
+    }
 
     if (rule.shiftOnLateDose && takenAt.isNotEmpty()) return walkFromStart(start, step, windowStart, windowEnd, zone, takenAt)
 

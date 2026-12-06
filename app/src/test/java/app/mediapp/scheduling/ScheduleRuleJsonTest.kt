@@ -14,7 +14,7 @@ class ScheduleRuleJsonTest {
     @Test
     fun everyFixtureRuleSurvivesARoundTrip() {
         val files = listOf("schedules", "as-needed").flatMap { File(fixtures, it).listFiles { f -> f.extension == "json" }!!.toList() }
-        assertEquals(31, files.size)
+        assertEquals(32, files.size)
         for (file in files) {
             val root = Json.parseToJsonElement(file.readText()).jsonObject
             val rule = root["schedule"]?.jsonObject?.get("rule") ?: root.getValue("rule")

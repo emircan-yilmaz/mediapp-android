@@ -28,7 +28,7 @@ class EngineFixturesTest {
     @Test
     fun schedules() {
         val cases = cases("schedules")
-        assertEquals(21, cases.size)
+        assertEquals(22, cases.size)
         val failures = cases.mapNotNull { (name, case) ->
             val schedule = case.getValue("schedule").jsonObject
             val taken = case["taken"]?.jsonArray.orEmpty().associate {
