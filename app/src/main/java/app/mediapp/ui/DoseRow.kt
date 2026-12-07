@@ -59,7 +59,8 @@ fun DoseRow(dose: PlannedDose, zone: ZoneId) {
 
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(16.dp)) {
-            Text(dose.dose.at.toLocalTime().toString(), style = MaterialTheme.typography.titleLarge)
+            // Equal-width digits ("tnum"), so the names line up whatever the time is.
+            Text(dose.dose.at.toLocalTime().toString(), style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"))
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(

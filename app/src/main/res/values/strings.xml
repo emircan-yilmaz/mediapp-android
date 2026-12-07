@@ -34,6 +34,8 @@
     <string name="calendar_planned" tools:ignore="PluralsCandidate">%1$d doz planlı</string>
     <string name="calendar_extra_doses">Plan dışında alınan dozlar</string>
     <string name="calendar_extra_dose_taken">Plan dışında alındı</string>
+    <string name="calendar_today">bugün</string>
+    <string name="calendar_extra_dose_mark">plan dışında doz alındı</string>
     <string name="as_needed_title">Gerektiğinde alınan ilaçlar</string>
     <string name="as_needed_never">henüz alınmadı</string>
     <string name="as_needed_last">son doz %1$s</string>

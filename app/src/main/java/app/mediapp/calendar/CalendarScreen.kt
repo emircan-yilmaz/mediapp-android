@@ -44,6 +44,10 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -288,15 +292,33 @@ private fun DayCell(
     modifier: Modifier = Modifier,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    // TalkBack reads the whole date and the day's state, not only the number: "7 Ara 2026, bugün, İşaretlenmedi".
+    val markLabel = when (mark) {
+        DayMark.Taken -> R.string.today_dose_taken
+        DayMark.Unmarked -> R.string.today_dose_unmarked
+        DayMark.Skipped -> R.string.today_dose_skipped
+        DayMark.Upcoming -> R.string.today_dose_upcoming
+        DayMark.None -> null
+    }
+    val description = listOfNotNull(
+        date.display(),
+        stringResource(R.string.calendar_today).takeIf { isToday },
+        markLabel?.let { stringResource(it) },
+        stringResource(R.string.calendar_extra_dose_mark).takeIf { hasExtra },
+    ).joinToString(", ")
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 52.dp),
+        modifier = modifier.heightIn(min = 52.dp).semantics {
+            contentDescription = description
+            selected = isSelected
+        },
         shape = RoundedCornerShape(12.dp),
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         border = if (isToday && !isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
     ) {
         Column(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 4.dp),
+            // The description above already says the number; without this TalkBack would read it twice.
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 4.dp).clearAndSetSemantics {},
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -379,7 +401,7 @@ private fun ExtraDoseRow(extra: ExtraDose, zone: ZoneId) {
         Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(16.dp)) {
             Text(
                 extra.event.occurredAt.atZone(zone).toLocalTime().truncatedTo(ChronoUnit.MINUTES).toString(),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
             )
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
