@@ -9,24 +9,19 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** How a planned dose stands at the moment asked about. Mirrors the backend calendar's statuses. */
+// Same statuses as the backend calendar.
 enum class DoseStatus { Upcoming, Unmarked, Taken, Skipped }
 
 val DoseStatus.answered get() = this == DoseStatus.Taken || this == DoseStatus.Skipped
 
-/** A planned dose, with its medication and the answer given to it, if any. */
 data class PlannedDose(
     val medication: Medication,
     val dose: Dose,
     val status: DoseStatus,
-    /** When it was taken, if it was. */
     val takenAt: Instant?,
 )
 
-/**
- * The planned doses from [from] to [to] (both local dates) in time order, with their state at [now].
- * Archived medications are left out, like their doses; the backend calendar does the same.
- */
+// Archived medications are left out, as in the backend calendar.
 fun plannedDoses(
     from: LocalDate,
     to: LocalDate,
@@ -40,7 +35,7 @@ fun plannedDoses(
     val planned = schedules.filter { it.medicationId in active }
     val latest = events.latestByDose()
     val start = from.atStartOfDay(zone).toInstant()
-    // The last instant of the last day, so a midnight dose belongs to the day it starts.
+    // Stops short of midnight, which belongs to the next day.
     val end = to.plusDays(1).atStartOfDay(zone).toInstant().minusNanos(1)
 
     return dosesBetween(planned, start, end, zone, events.takenAt())
@@ -61,7 +56,6 @@ fun plannedDoses(
         .sortedWith(compareBy<PlannedDose> { it.dose.at.toInstant() }.thenBy { it.medication.name })
 }
 
-/** The planned doses of [date], with their state at [now]. */
 fun dosesOn(
     date: LocalDate,
     medications: List<Medication>,
@@ -71,13 +65,11 @@ fun dosesOn(
     zone: ZoneId,
 ): List<PlannedDose> = plannedDoses(date, date, medications, schedules, events, now, zone)
 
-/** The dose to ask about: the one picked from the list while it is unanswered, otherwise the latest unmarked one. */
 fun answeringDose(doses: List<PlannedDose>, selected: String?): PlannedDose? {
     val open = doses.filter { !it.status.answered }
     return open.find { it.dose.key == selected } ?: open.lastOrNull { it.status == DoseStatus.Unmarked }
 }
 
-/** The next dose of each medication with none on [today], soonest first: one taken weekly, say, or starting later. */
 fun nextDoses(
     today: LocalDate,
     medications: List<Medication>,
@@ -87,20 +79,14 @@ fun nextDoses(
     zone: ZoneId,
 ): List<PlannedDose> {
     val dueToday = dosesOn(today, medications, schedules, events, now, zone).map { it.medication.id }.toSet()
-    // shortcut: a year ahead, the longest gap a plan allows, so a plan starting later than that is left out; look from
-    // each schedule's start if such plans come up.
+    // shortcut: a year ahead, so a plan starting later is missed; look from each schedule's start if that comes up.
     return plannedDoses(
         today.plusDays(1), today.plusDays(366), medications, schedules.filter { it.medicationId !in dueToday }, events, now, zone,
     ).distinctBy { it.medication.id }
 }
 
-/** A dose taken outside the plan, such as one of a medication taken when needed. */
 data class ExtraDose(val medication: Medication, val event: DoseEvent)
 
-/**
- * The doses taken outside the plan from [from] to [to] (both local dates), in time order. Archived medications are
- * left out, like the backend calendar does.
- */
 fun extraDoses(
     from: LocalDate,
     to: LocalDate,
@@ -119,10 +105,9 @@ fun extraDoses(
         .map { ExtraDose(active.getValue(it.medicationId), it) }
 }
 
-/** The single mark a month cell shows for a day's planned doses. */
 enum class DayMark { None, Taken, Unmarked, Skipped, Upcoming }
 
-/** What a day's cell says at a glance: a dose left unmarked matters most, then one still to come. */
+// An unmarked dose matters most, then one still to come.
 fun dayMark(doses: List<PlannedDose>): DayMark = when {
     doses.isEmpty() -> DayMark.None
     doses.any { it.status == DoseStatus.Unmarked } -> DayMark.Unmarked

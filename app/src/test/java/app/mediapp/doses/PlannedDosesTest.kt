@@ -89,7 +89,7 @@ class PlannedDosesTest {
             zone = zone,
         )
 
-        // The moved dose keeps the seconds it was taken at; only the minute is shown.
+        // The shifted dose keeps the seconds; only minutes are shown.
         assertEquals(listOf("08:00", "20:30"), doses.map { it.dose.at.toLocalTime().display() })
         assertEquals(DoseStatus.Taken, doses.first().status)
         assertEquals(DoseStatus.Unmarked, doses.last().status)

@@ -24,7 +24,7 @@ android {
         compose = true
     }
 
-    // The app shows itself in Turkish on any phone, so every install needs the Turkish resources.
+    // The app is always Turkish, so every install needs the Turkish resources.
     bundle {
         language {
             enableSplit = false
@@ -32,7 +32,7 @@ android {
     }
 }
 
-// Every schema version is kept as JSON; Room builds migrations from these when a table changes.
+// Room builds migrations from these.
 room3 {
     schemaDirectory("$projectDir/schemas")
 }

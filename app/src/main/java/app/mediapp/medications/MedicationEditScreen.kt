@@ -70,14 +70,12 @@ import kotlinx.coroutines.launch
 
 private typealias Change = (MedicationDraft) -> MedicationDraft
 
-/** A date picker's start, which days it allows and what to do with the chosen day. */
 private class DatePick(
     val initial: LocalDate,
     val selectable: (LocalDate) -> Boolean,
     val onPick: (LocalDate) -> Unit,
 )
 
-/** Adds a medication when [medicationId] is null, edits it otherwise. */
 @Composable
 fun MedicationEditScreen(
     dao: MedicationDao,
@@ -89,9 +87,9 @@ fun MedicationEditScreen(
     val units = MedicationForm.entries.associateWith { stringResource(it.defaultUnit()) }
     fun newDraft(form: MedicationForm = MedicationForm.Tablet) =
         MedicationDraft(form = form, doseUnit = units.getValue(form), startDate = LocalDate.now())
-    // Saveable: the typed values survive turning the phone and the app being sent to the background.
+    // Saveable, so typed values survive rotation and process death.
     var draft by rememberSaveable { mutableStateOf(if (medicationId == null) newDraft() else null) }
-    // The saved rows when editing; null when adding and while they load.
+    // null when adding, and while loading.
     var saved by remember { mutableStateOf<Medication?>(null) }
     var savedSchedule by remember { mutableStateOf<Schedule?>(null) }
     var previous by remember { mutableStateOf<Schedule?>(null) }
@@ -109,7 +107,7 @@ fun MedicationEditScreen(
         savedSchedule = schedule
         previous = schedules.filter { it.id != schedule?.id }.maxByOrNull { it.startDate }
         events = savedEvents
-        // After the phone is turned the draft is already there, with whatever the user had typed.
+        // After rotation the draft is already restored.
         if (draft != null) return@LaunchedEffect
         draft = schedule?.let { draftOf(medication, it, today, recordedTimesOn(it, today, savedEvents, zone)) }
             ?: newDraft(medication.form).copy(name = medication.name, strength = medication.strength.orEmpty())
@@ -118,17 +116,15 @@ fun MedicationEditScreen(
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val current = draft
-    // Only a change to the rule or the dose starts a new version, and only when the plan has begun and its start was
-    // not moved past today: such a start moves the whole plan, so the start date stays on screen.
+    // Only rule or dose changes start a version, and only on a started plan whose start wasn't moved past today.
     val versioning = current != null &&
         savedSchedule?.let { it.startDate <= today && current.startDate <= today && current.planChanged(it) } == true
     val recordedToday = savedSchedule?.let { recordedTimesOn(it, today, events, zone) }.orEmpty()
-    // A day with an answer today stays on the old plan; the replacement can begin tomorrow at the earliest.
+    // Today stays on the old plan if it has an answer.
     val earliestChangeDate = if (recordedToday.isEmpty()) today else today.plusDays(1)
     val errors = current?.errors(versioning = versioning, earliestChangeDate = earliestChangeDate).orEmpty()
 
-    // Runs one database change, then closes the screen. A second tap meanwhile does nothing, so a double tap
-    // cannot save a new medication twice under two ids.
+    // A second tap while saving does nothing, so a double tap can't save twice.
     fun finish(change: suspend () -> Unit) {
         if (busy) return
         busy = true
@@ -147,7 +143,7 @@ fun MedicationEditScreen(
                 },
                 actions = {
                     saved?.let { m ->
-                        // Archiving keeps the screen open: the note at the top shows what happened, a second tap undoes it.
+                        // Stays open; the note at the top shows it's archived.
                         MedicationMenu(
                             m,
                             onArchiveChange = { on -> scope.launch { saved = dao.setArchived(m, on) } },
@@ -203,7 +199,6 @@ private fun DraftForm(
     val zone = ZoneId.systemDefault()
     val errors = if (showErrors) draft.errors(versioning = versioning, earliestChangeDate = earliestChangeDate) else emptySet()
     fun error(e: DraftError) = if (e in errors) e.message() else null
-    // The open picker: the value it starts from and what to do with the chosen one.
     var pickTime by remember { mutableStateOf<Pair<LocalTime, (LocalTime) -> Unit>?>(null) }
     var pickDate by remember { mutableStateOf<DatePick?>(null) }
 
@@ -272,7 +267,7 @@ private fun DraftForm(
                         keyboardType = KeyboardType.Number, hint = R.string.max_doses_per_day_hint,
                     )
                     IntervalPreview(draft)
-                    // A daily limit keeps the times fixed, so a late dose cannot move the plan.
+                    // A daily limit fixes the times, so no shifting.
                     if (draft.maxDosesPerDay.isBlank()) {
                         SwitchRow(R.string.shift_on_late_dose, R.string.shift_on_late_dose_hint, draft.shiftOnLateDose) { on ->
                             update { it.copy(shiftOnLateDose = on) }
@@ -335,7 +330,7 @@ private fun DraftForm(
 
         Section(R.string.section_dates) {
             val changeDate = draft.changeDate
-            // Every saved schedule can move its first day; a version also moves the previous version's end.
+            // Moving a version's start also moves the previous version's end.
             val startSelectable: (LocalDate) -> Boolean = { d ->
                 val saved = schedule
                 if (saved == null || (draft.endDate != null && d > draft.endDate)) {
@@ -410,7 +405,7 @@ private fun DraftForm(
     }
 }
 
-/** "Günlük dozlar: 12:00, 20:00, ertesi gün 04:00", so a dose that falls into the night is seen before saving. */
+// "Günlük dozlar: 12:00, 20:00, ertesi gün 04:00", so night doses show before saving
 @Composable
 private fun IntervalPreview(draft: MedicationDraft) {
     val pattern = draft.intervalPattern()
@@ -493,7 +488,6 @@ private fun ErrorText(@StringRes error: Int?) {
     }
 }
 
-/** A row that opens a picker: label on the left, the chosen value on the right. */
 @Composable
 private fun PickerRow(@StringRes label: Int, value: String, onClear: (() -> Unit)? = null, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -524,7 +518,6 @@ private fun SwitchRow(@StringRes label: Int, @StringRes hint: Int, checked: Bool
     }
 }
 
-/** Each time is a row: tap it to change it, or the cross to remove it. */
 @Composable
 private fun TimeList(times: List<LocalTime>, onEdit: (LocalTime) -> Unit, onRemove: (LocalTime) -> Unit) {
     if (times.isEmpty()) return
@@ -583,7 +576,7 @@ private fun DateDialog(
     selectable: (LocalDate) -> Boolean,
     onPick: (LocalDate) -> Unit,
 ) {
-    // The picker works in UTC milliseconds; converting through UTC both ways keeps the day from shifting.
+    // The picker uses UTC millis; converting through UTC both ways keeps the day.
     val state = rememberDatePickerState(
         initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
         selectableDates = object : SelectableDates {

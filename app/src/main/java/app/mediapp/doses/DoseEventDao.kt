@@ -8,11 +8,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface DoseEventDao {
-    /** Every event on this phone, again whenever one is added. It reads the whole history; narrow it when the table grows. */
+    // shortcut: reads the whole history; narrow it when the table grows.
     @Query("SELECT * FROM dose_events")
     fun all(): Flow<List<DoseEvent>>
 
-    /** Every event of one medication; the edit screen checks them before moving a plan boundary. */
     @Query("SELECT * FROM dose_events WHERE medicationId = :medicationId")
     suspend fun forMedication(medicationId: String): List<DoseEvent>
 

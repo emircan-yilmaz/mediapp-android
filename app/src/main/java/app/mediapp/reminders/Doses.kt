@@ -6,10 +6,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** One planned dose of a schedule. */
 data class Dose(val schedule: Schedule, val at: ZonedDateTime)
 
-/** The planned doses from [from] to [to], both included, in time order. */
 fun dosesBetween(
     schedules: List<Schedule>,
     from: Instant,
@@ -29,14 +27,13 @@ fun dosesBetween(
         .map { Dose(s, it) }
 }.sortedBy { it.at.toInstant() }
 
-// Each interval schedule only follows its own doses: another medication's late dose must not move it.
+// Another medication's late dose must not shift this one.
 private fun Map<Pair<String, Instant>, Instant>.forSchedule(scheduleId: String): Map<Instant, Instant> =
     mapNotNull { (key, taken) -> if (key.first == scheduleId) key.second to taken else null }.toMap()
 
-// The longest gap a schedule allows is 365 days (every n days), so a year ahead always holds the next dose.
+// everyNDays allows up to 365 days, so a year ahead holds each schedule's next dose.
 private const val LookaheadDays = 366L
 
-/** When the first planned dose after [after] is due; null when no schedule has one left. */
 fun nextDoseAfter(
     schedules: List<Schedule>,
     after: Instant,
@@ -49,9 +46,8 @@ fun nextDoseAfter(
         ?.toInstant()
 }.minOrNull()
 
-/** Names the dose across restarts, by its schedule and its moment. */
+// Stable across restarts: schedule id plus time.
 val Dose.key get() = "${schedule.id}@${at.toInstant()}"
 
-/** The dose [key] names, if its schedule is one of these. */
 fun List<Schedule>.doseFor(key: String, zone: ZoneId): Dose? =
     find { it.id == key.substringBefore('@') }?.let { Dose(it, Instant.parse(key.substringAfter('@')).atZone(zone)) }

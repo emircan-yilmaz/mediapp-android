@@ -2,16 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Alarms are lost when the phone restarts; the app puts the next one back without being opened. -->
+    <!-- Alarms are lost on restart; puts the next one back without the app being opened. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Reminders on the minute. From Android 12 on the user grants it in settings; without it they may come late.
-         USE_EXACT_ALARM needs no asking, but Google Play allows it only for alarm clock and calendar apps. -->
+    <!-- Not USE_EXACT_ALARM: Play only allows it for alarm clock and calendar apps. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <!-- The alarm screen over the lock screen. From Android 14 on the user can turn it off, and Google Play grants it
-         by default only to alarm clock and calling apps; the medications screen asks for it otherwise. -->
+    <!-- Android 14+: Play only grants it by default to alarm clock and calling apps, so the app asks for it. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-    <!-- The alarm rings from a foreground service. An app with exact alarms may start one from its alarm; Google Play
-         asks why in the app's foreground service declaration. -->
+    <!-- Exact alarms may start a foreground service; Play asks why in the service declaration. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -33,7 +30,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Like an alarm clock's ringing screen: a task of its own, kept out of recent apps. -->
+        <!-- Its own task, kept out of recents, like an alarm clock's. -->
         <activity
             android:name=".reminders.AlarmActivity"
             android:exported="false"
@@ -46,8 +43,7 @@
             android:exported="false"
             android:foregroundServiceType="systemExempted" />
 
-        <!-- Not exported: only the app's own alarm and notifications, and the system, can reach it. The system also
-             sends the boot and clock changes here, since every alarm is lost on a restart or a clock change. -->
+        <!-- Alarms are lost on restart and clock changes, so those land here too. -->
         <receiver
             android:name=".reminders.ReminderReceiver"
             android:exported="false">

@@ -29,7 +29,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun doseEventDao(): DoseEventDao
 }
 
-/** Instants are stored as epoch milliseconds, dates as "2026-12-01" and the rule as JSON. */
 class Converters {
     @ColumnTypeConverter fun fromInstant(value: Instant): Long = value.toEpochMilli()
     @ColumnTypeConverter fun toInstant(value: Long): Instant = Instant.ofEpochMilli(value)
@@ -39,6 +38,6 @@ class Converters {
     @ColumnTypeConverter fun toRule(value: String): ScheduleRule = scheduleRuleFromJson(value)
 }
 
-/** Ids are created on the device as UUIDv7, so records can be made offline. */
+// UUIDv7, so records can be created offline.
 @OptIn(ExperimentalUuidApi::class)
 fun newId(): String = Uuid.generateV7().toString()

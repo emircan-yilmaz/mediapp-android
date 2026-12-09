@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and lower can't tell cloud backup and device-to-device transfer apart, so both are off. -->
+<!-- Android 11 and lower can't tell cloud backup from device transfer, so both are off. -->
 <full-backup-content>
     <exclude domain="root" path="." />
     <exclude domain="file" path="." />

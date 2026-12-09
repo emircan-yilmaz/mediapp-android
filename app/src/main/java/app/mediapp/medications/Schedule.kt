@@ -8,7 +8,7 @@ import app.mediapp.scheduling.ScheduleRule
 import java.time.Instant
 import java.time.LocalDate
 
-/** Mirrors the backend's schedules table. The rule is stored as JSON in the same form as in fixtures/. */
+// Mirrors the backend's schedules. The rule is the same JSON as in fixtures/.
 @Entity(
     tableName = "schedules",
     foreignKeys = [ForeignKey(entity = Medication::class, parentColumns = ["id"], childColumns = ["medicationId"])],

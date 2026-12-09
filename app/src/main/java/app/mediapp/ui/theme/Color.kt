@@ -4,10 +4,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
-// Every role is set, otherwise the missing ones fall back to Material's default purple.
-// secondary and tertiary are neutral on purpose: the only color is the primary family.
+// Every role is set, or the missing ones fall back to Material's purple.
+// Secondary and tertiary stay neutral on purpose; primary is the only color.
 
-// Dose states. Each is always shown with an icon and a label too, never color alone.
+// Dose states. Always paired with an icon and label, never color alone.
 val DoseTaken = Color(0xFF2E7A4D)
 val DoseTakenDark = Color(0xFF82D9A8)
 val DoseUnmarked = Color(0xFF8F5D00)

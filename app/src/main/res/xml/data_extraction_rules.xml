@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12 and newer. Nothing goes to Google Drive backups, since this is health data.
-     There is no device-transfer section on purpose: moving to a new phone directly still carries everything over. -->
+<!-- Health data stays out of cloud backups. No device-transfer section, so moving to a new phone still works. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

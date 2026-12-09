@@ -36,7 +36,6 @@
     <string name="answer_on_card">üstteki kartta cevaplamak</string>
     <string name="dose_taken_saved">%1$s (%2$s) alındı olarak kaydedildi.</string>
     <string name="dose_skipped_saved">%1$s (%2$s) atlandı olarak kaydedildi.</string>
-    <!-- A medication's next dose: "Yarın 10:30". -->
     <string name="tomorrow">Yarın</string>
 
     <string name="calendar_previous_month">Önceki ay</string>
@@ -76,7 +75,7 @@
     <string name="form_suppository">Fitil</string>
     <string name="form_other">Diğer</string>
 
-    <!-- Filled in as the dose unit when the form is picked; the user can change it. -->
+    <!-- Default dose unit for the picked form. -->
     <string name="unit_tablet">tablet</string>
     <string name="unit_capsule">kapsül</string>
     <string name="unit_syrup">ml</string>
@@ -179,8 +178,7 @@
     <string name="error_change_date">Değişiklik bu tarihte başlayamaz; daha ileri bir tarih seç.</string>
     <string name="fix_errors">İşaretli alanları düzelt.</string>
 
-    <!-- One line under the medication's name in the list, e.g. "1 tablet · Her gün · 08:00, 20:00".
-         Turkish nouns stay singular after a number, so these need no plurals. -->
+    <!-- Turkish nouns stay singular after a number, so no plurals needed. -->
     <string name="summary_daily">Her gün · %1$s</string>
     <string name="summary_every_n_days" tools:ignore="PluralsCandidate">%1$d günde bir · %2$s</string>
     <string name="summary_interval" tools:ignore="PluralsCandidate">%1$d saatte bir · ilk doz %2$s</string>

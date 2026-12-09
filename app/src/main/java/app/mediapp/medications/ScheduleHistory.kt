@@ -7,7 +7,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
-/** The local times of the current taken or skipped answers for [schedule] on [date]. */
 fun recordedTimesOn(
     schedule: Schedule,
     date: LocalDate,
@@ -25,7 +24,6 @@ fun recordedTimesOn(
         .sorted()
 }
 
-/** Whether [schedule] has a taken or skipped answer between [from] and [to] (both local dates). */
 private fun hasRecordedDose(
     schedule: Schedule,
     from: LocalDate,
@@ -42,10 +40,7 @@ private fun hasRecordedDose(
     }
 }
 
-/**
- * Whether the newest version can start on [start] without moving a day that already has an answer from one
- * plan to the other. The previous version's end moves to the day before [start].
- */
+// An answered day must not change plans when the boundary between versions moves.
 fun canStartOn(
     start: LocalDate,
     schedule: Schedule,
@@ -63,10 +58,7 @@ fun canStartOn(
     }
 }
 
-/**
- * Whether the first schedule can start on [start]. Moving it later drops the days before [start] from the
- * plan, so a day with an answer there holds it in place; moving it earlier only adds planned days.
- */
+// Moving the start later drops days, so an answered day before it holds the start in place.
 fun canMoveFirstStart(
     start: LocalDate,
     schedule: Schedule,

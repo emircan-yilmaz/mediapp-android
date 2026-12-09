@@ -15,28 +15,28 @@ import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-// The app's text is Turkish only, so dates and day names are too, whatever the phone's language is.
+// Turkish whatever the phone's language.
 private val Turkish = Locale.forLanguageTag("tr")
 private val DateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Turkish)
 
-/** "1 Ara 2026". */
+// "1 Ara 2026"
 fun LocalDate.display(): String = format(DateFormat)
 
-/** "9 Aralık". */
+// "9 Aralık"
 fun LocalDate.dayMonth(): String = format(DateTimeFormatter.ofPattern("d MMMM", Turkish))
 
-/** "Aralık 2026". */
+// "Aralık 2026"
 fun YearMonth.display(): String = format(DateTimeFormatter.ofPattern("MMMM yyyy", Turkish))
 
-/** "Pazartesi", or "Pzt" when [short]. */
+// "Pazartesi", or "Pzt" when short
 fun DayOfWeek.display(short: Boolean = false): String = getDisplayName(if (short) TextStyle.SHORT else TextStyle.FULL, Turkish)
 
-/** "08:00". A dose moved by one taken late keeps the seconds it was taken at, which are not shown. */
+// "08:00". A shifted dose keeps the seconds it was taken at; they're dropped here.
 fun LocalTime.display(): String = truncatedTo(ChronoUnit.MINUTES).toString()
 
 private fun List<LocalTime>.display() = joinToString(", ") { it.display() }
 
-/** "Yarın 10:30", the weekday within the week ("Cuma 10:30"), later the date ("16 Aralık 10:30"). */
+// "Yarın 10:30", a weekday within the week, otherwise the date
 fun dayAndTime(at: ZonedDateTime, today: LocalDate, tomorrow: String): String {
     val day = at.toLocalDate()
     val name = when (ChronoUnit.DAYS.between(today, day)) {
@@ -47,10 +47,10 @@ fun dayAndTime(at: ZonedDateTime, today: LocalDate, tomorrow: String): String {
     return "$name ${at.toLocalTime().display()}"
 }
 
-/** "1 tablet · tok karnına". */
+// "1 tablet · tok karnına"
 val Schedule.doseDetails get() = listOfNotNull("${formatAmount(doseAmount)} $doseUnit", instructions).joinToString(" · ")
 
-/** "1 tablet · Her gün · 08:00, 20:00". */
+// "1 tablet · Her gün · 08:00, 20:00"
 @Composable
 fun Schedule.summary(): String {
     val plan = when (val rule = rule) {
@@ -83,7 +83,6 @@ fun MedicationForm.label() = when (this) {
     MedicationForm.Other -> R.string.form_other
 }
 
-/** The list's icon for the form. Tablet and capsule are both swallowed, but their shapes differ. */
 fun MedicationForm.icon() = when (this) {
     MedicationForm.Tablet -> R.drawable.ic_tablet_fill
     MedicationForm.Capsule -> R.drawable.ic_pill_fill

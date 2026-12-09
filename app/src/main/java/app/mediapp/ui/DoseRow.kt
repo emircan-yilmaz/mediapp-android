@@ -51,10 +51,7 @@ fun DoseStatus.icon() = when (this) {
     DoseStatus.Upcoming -> R.drawable.ic_clock_fill
 }
 
-/**
- * A planned dose: its time, medication, amount and instructions, and the answer given to it. With [reminded], an
- * upcoming dose says its reminder is set. It has no background, so it can be a card of its own or a line in one.
- */
+// No background, so it works as its own card or as a line in one.
 @Composable
 fun DoseRow(dose: PlannedDose, zone: ZoneId, modifier: Modifier = Modifier, reminded: Boolean = false) {
     val bell = reminded && dose.status == DoseStatus.Upcoming
@@ -72,9 +69,9 @@ fun DoseRow(dose: PlannedDose, zone: ZoneId, modifier: Modifier = Modifier, remi
         )
     }
 
-    // One element for TalkBack, read as a line.
+    // Read as one item by TalkBack.
     Row(modifier.fillMaxWidth().heightIn(min = 80.dp).padding(16.dp).semantics(mergeDescendants = true) {}) {
-        // Equal-width digits ("tnum"), so the names line up whatever the time is.
+        // Tabular digits so names line up.
         Text(dose.dose.at.toLocalTime().display(), style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

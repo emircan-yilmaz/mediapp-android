@@ -21,29 +21,25 @@ import androidx.compose.ui.res.stringResource
 import app.mediapp.R
 import java.time.Instant
 
-/** Archives the medication or brings it back, and returns the saved row. */
 suspend fun MedicationDao.setArchived(medication: Medication, archived: Boolean): Medication {
     val now = Instant.now()
     return medication.copy(archivedAt = if (archived) now else null, updatedAt = now).also { upsert(it) }
 }
 
-/** Only marks the medication and its schedules as deleted, like the backend does, so sync can tell other devices. */
+// Soft delete like the backend, so sync can tell other devices.
 suspend fun MedicationDao.delete(medication: Medication) {
     val now = Instant.now()
     upsert(medication.copy(deletedAt = now, updatedAt = now), schedulesOf(medication.id).map { it.copy(deletedAt = now, updatedAt = now) })
 }
 
-/**
- * The ⋮ button with "archive" and "delete", on the list's cards and in the edit screen's top bar. Rare actions,
- * so they sit behind one button with written labels instead of taking room on every card.
- */
+// Rare actions, so one menu instead of buttons on every card.
 @Composable
 fun MedicationMenu(medication: Medication, onArchiveChange: (Boolean) -> Unit, onDelete: () -> Unit) {
     val archived = medication.archivedAt != null
     var open by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val danger = MaterialTheme.colorScheme.error
-    // The Box is where the menu opens from.
+    // Anchors the menu.
     Box {
         IconButton(onClick = { open = true }) {
             Icon(painterResource(R.drawable.ic_dots_three_vertical_bold), stringResource(R.string.medication_options, medication.name))

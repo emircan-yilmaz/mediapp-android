@@ -5,7 +5,7 @@ import androidx.room3.PrimaryKey
 import java.time.Instant
 import java.time.LocalDate
 
-/** Mirrors the backend's medications table. Deleted rows are only marked, never removed. */
+// Mirrors the backend's medications. Deletes are soft.
 @Entity(tableName = "medications")
 data class Medication(
     @PrimaryKey val id: String,

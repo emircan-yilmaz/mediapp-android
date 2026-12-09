@@ -17,9 +17,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Runs the engine against the fixtures shared with the backend. Every failing file is listed, not just the first. */
+// Lists every failing fixture, not just the first.
 class EngineFixturesTest {
-    // Gradle runs unit tests from the module folder (app/); fixtures/ is at the repository root.
+    // Tests run from app/; fixtures/ is at the repo root.
     private val fixtures = File("../fixtures")
 
     private fun cases(folder: String) =
@@ -42,7 +42,7 @@ class EngineFixturesTest {
                 to = case.date("to")!!,
                 takenAt = taken,
             ).map { it.toOffsetDateTime() }
-            // OffsetDateTime equality checks the local time and the offset, not only the instant.
+            // Compares local time and offset, not just the instant.
             val expected = case.getValue("expected").jsonArray.map { OffsetDateTime.parse(it.jsonPrimitive.content) }
             if (actual == expected) null else "$name\n  expected $expected\n  actual   $actual"
         }

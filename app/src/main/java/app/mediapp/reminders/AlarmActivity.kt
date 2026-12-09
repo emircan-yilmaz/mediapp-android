@@ -44,7 +44,6 @@ import java.time.LocalTime
 import java.time.ZonedDateTime
 import kotlinx.coroutines.launch
 
-/** The ringing alarm's screen. Like an alarm clock's, it turns the screen on and shows over the lock screen. */
 class AlarmActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,13 +54,13 @@ class AlarmActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
-        // While it rings, so the screen is there when the phone is picked up.
+        // So the screen is on when the phone is picked up.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val app = application as MediApp
         val themeMode = savedThemeMode(this)
         setContent {
             val reminders by unanswered.collectAsState()
-            // Answered here, from the notification or by a swipe: nothing is left to show.
+            // Answered here, from the notification or by a swipe.
             LaunchedEffect(reminders.isEmpty()) { if (reminders.isEmpty()) finish() }
             AppTheme(themeMode) {
                 AlarmScreen(reminders) { answer ->
@@ -86,7 +85,7 @@ private fun AlarmScreen(reminders: List<Reminder>, onAnswer: (Answer) -> Unit) {
                     }
                 }
             }
-            // Large buttons, the one for taking it the most prominent: this screen is often read without glasses.
+            // Big buttons, Aldım most prominent: often read without glasses.
             Button(onClick = { onAnswer(Answer.Taken) }, Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
                 Text(stringResource(R.string.taken), style = MaterialTheme.typography.titleLarge)
             }

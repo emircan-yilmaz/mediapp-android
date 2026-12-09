@@ -8,7 +8,6 @@ import app.mediapp.scheduling.statusAt
 import java.time.Instant
 import java.time.LocalDate
 
-/** A medication taken when needed, with the limits entered and where it stands at the moment asked about. */
 data class AsNeededMedication(
     val medication: Medication,
     val schedule: Schedule,
@@ -16,10 +15,7 @@ data class AsNeededMedication(
     val status: AsNeededStatus,
 )
 
-/**
- * The medications taken when needed that are in use on [today], with their state at [now]. Every dose of a medication
- * counts towards its limits, planned or not, like the backend does. Archived medications are left out.
- */
+// Every taken dose counts toward the limits, planned or not, like the backend.
 fun asNeededMedications(
     today: LocalDate,
     medications: List<Medication>,
@@ -42,7 +38,6 @@ fun asNeededMedications(
         .sortedWith(compareBy({ it.medication.name }, { it.schedule.startDate }))
 }
 
-/** A dose of a medication taken when needed: it is not tied to a planned time. */
 fun asNeededDose(id: String, profileId: String, medicationId: String, scheduleId: String, at: Instant) = DoseEvent(
     id = id,
     profileId = profileId,

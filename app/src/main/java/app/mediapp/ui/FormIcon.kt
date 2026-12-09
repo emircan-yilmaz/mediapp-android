@@ -17,7 +17,6 @@ import app.mediapp.medications.MedicationForm
 import app.mediapp.medications.icon
 import app.mediapp.medications.label
 
-/** The medication's form as an icon in a round tile. */
 @Composable
 fun FormIcon(form: MedicationForm, size: Dp = 44.dp) {
     Box(Modifier.size(size).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {

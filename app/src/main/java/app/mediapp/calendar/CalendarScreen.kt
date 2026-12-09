@@ -88,17 +88,13 @@ import java.time.temporal.TemporalAdjusters
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * The calendar tab: a month at a glance, the chosen day's planned and off-plan doses, and the medications taken when
- * needed. Its data comes from the same tables the alarm uses.
- */
 @Composable
 fun CalendarScreen(profileId: String, medications: MedicationDao, events: DoseEventDao, snackbar: SnackbarHostState) {
-    // remember: without it every redraw would start a new database query.
+    // Without remember, every recomposition would start a new query.
     val medicationList by remember(medications) { medications.medications() }.collectAsState(initial = null)
     val schedules by remember(medications) { medications.schedules() }.collectAsState(initial = null)
     val doseEvents by remember(events) { events.all() }.collectAsState(initial = null)
-    // Past and upcoming change with the clock, not only with the tables; a minute is enough for both.
+    // Statuses also change with the clock; 30 s is close enough.
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -106,7 +102,7 @@ fun CalendarScreen(profileId: String, medications: MedicationDao, events: DoseEv
             now = Instant.now()
         }
     }
-    // All three are null until their first query runs: waiting for them avoids showing the doses as unmarked first.
+    // Wait for all three, or doses would briefly show as unmarked.
     val loadedMedications = medicationList ?: return
     val loadedSchedules = schedules ?: return
     val loadedEvents = doseEvents ?: return
@@ -118,7 +114,7 @@ fun CalendarScreen(profileId: String, medications: MedicationDao, events: DoseEv
     val month = YearMonth.parse(monthText)
     val selected = LocalDate.parse(selectedText)
 
-    // The grid shows whole weeks around the month, so it always starts on a Monday.
+    // Whole weeks, starting on Monday.
     val gridStart = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     val gridEnd = gridStart.plusDays(41)
     val dosesByDay = plannedDoses(gridStart, gridEnd, loadedMedications, loadedSchedules, loadedEvents, now, zone)
@@ -250,7 +246,7 @@ private fun MonthHeader(month: YearMonth, onMonth: (Long) -> Unit) {
 
 @Composable
 private fun WeekdayHeader() {
-    // Each day cell already reads its full date, so TalkBack skips the weekday letters.
+    // Day cells read their full date, so TalkBack skips these.
     Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).clearAndSetSemantics {}) {
         DayOfWeek.entries.forEach {
             Text(
@@ -276,7 +272,7 @@ private fun DayCell(
     modifier: Modifier = Modifier,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    // TalkBack reads the whole date and the day's state, not only the number: "7 Ara 2026, bugün, İşaretlenmedi".
+    // TalkBack: "7 Ara 2026, bugün, İşaretlenmedi" rather than just the number.
     val markLabel = when (mark) {
         DayMark.Taken -> R.string.today_dose_taken
         DayMark.Unmarked -> R.string.today_dose_unmarked
@@ -301,7 +297,7 @@ private fun DayCell(
         border = if (isToday && !isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
     ) {
         Column(
-            // The description above already says the number; without this TalkBack would read it twice.
+            // Already in the description; TalkBack would read it twice.
             Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 4.dp).clearAndSetSemantics {},
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -317,7 +313,7 @@ private fun DayCell(
                 },
                 fontWeight = if (isToday) FontWeight.SemiBold else null,
             )
-            // The space is kept even without a mark so the day numbers line up.
+            // Space kept even without a mark so the numbers line up.
             Box(Modifier.height(18.dp), contentAlignment = Alignment.Center) {
                 val color = when (mark) {
                     DayMark.Taken -> if (dark) DoseTakenDark else DoseTaken
@@ -332,7 +328,7 @@ private fun DayCell(
                         tint = color,
                         modifier = Modifier.size(16.dp),
                     )
-                    // A day with only doses taken outside the plan still gets a mark.
+                    // Off-plan doses alone still get a mark.
                     hasExtra -> Icon(
                         painterResource(R.drawable.ic_pill_fill),
                         contentDescription = null,

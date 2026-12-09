@@ -37,43 +37,36 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 
-/** Doses whose alarm went off and has not been answered yet. The alarm screen shows them; a new alarm adds to them. */
+// Rung but unanswered. The alarm screen shows these; a new alarm adds to them.
 val unanswered = MutableStateFlow<List<Reminder>>(emptyList())
 
-/** What the user said to an alarm. Dismissed is swiping its notification away. */
+// Dismissed means the notification was swiped away.
 enum class Answer { Taken, Snoozed, Skipped, Dismissed }
 
-/** The doses an answer from the notification is for, as dose keys. */
 const val KeysExtra = "keys"
 
-/** Whether the phone was in use when the alarm went off, so its sound comes from the notification instead. */
+// Phone was in use, so the notification plays the sound.
 const val SoundFromNotificationExtra = "sound_from_notification"
 
 private const val AlarmNotification = 1
 
-// Like an alarm clock left alone: after this the alarm goes quiet, and its notification stays.
+// After this the alarm goes quiet; its notification stays.
 private val RingFor = Duration.ofMinutes(10)
 
-/**
- * Rings for [reminders] as an alarm clock does: the screen turns on over the lock screen, and the sound lasts until an
- * answer. While the phone is in use the notification rings instead, since Android 17 silences the app's own sound in the
- * background. The service may start in the background only for an exact alarm, so without that permission each dose
- * comes as a ringing notification instead.
- */
+// The service can only start in the background for an exact alarm; without it, a ringing notification.
 fun ring(app: MediApp, reminders: List<Reminder>) {
     val notifications = app.getSystemService(NotificationManager::class.java)
-    // The alarm can only be stopped from its notification or its screen, so it never rings without them.
+    // Only its notification or screen can stop it, so never ring without them.
     val canRing = notifications.areNotificationsEnabled() &&
         notifications.getNotificationChannel(AlarmChannel)?.importance != NotificationManager.IMPORTANCE_NONE &&
         (Build.VERSION.SDK_INT < 31 || app.getSystemService(AlarmManager::class.java).canScheduleExactAlarms())
     if (canRing) {
         unanswered.update { old -> (old + reminders).distinctBy { it.dose.key } }
-        // Android 17 silences an app's own sound while it is in the background. With the phone in use the alarm stays a
-        // notification whose sound the system plays; with the screen off or locked the alarm screen is in front, so the
-        // service can play the sound itself.
+        // Android 17 mutes an app's own audio in the background. In use, the notification's channel plays the sound;
+        // locked, the alarm screen is in front and the service plays it.
         val inUse = app.getSystemService(PowerManager::class.java).isInteractive &&
             !app.getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        // The alarm's own wake lock ends with its broadcast; this one lasts until the service has shown the alarm.
+        // The broadcast's wake lock ends with onReceive; hold one until the alarm is shown.
         app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mediapp:alarm").acquire(10_000)
         try {
             app.startForegroundService(Intent(app, AlarmService::class.java).putExtra(SoundFromNotificationExtra, inUse))
@@ -85,25 +78,21 @@ fun ring(app: MediApp, reminders: List<Reminder>) {
     reminders.forEach { ringByNotification(app, it) }
 }
 
-/** Ends the alarm with the user's answer; a snoozed one rings again later. */
 suspend fun answerAlarm(app: MediApp, answer: Answer, keys: Set<String>, source: DoseEventSource) {
     endAlarm(app)
     when (answer) {
         Answer.Taken, Answer.Skipped -> {
             recordAnswer(app, answer, keys, source)
-            // A dose taken late moves an interval's next doses, so the alarm is set again from the new plan.
+            // A late interval dose shifts the next ones, so reset the alarm.
             syncReminders(app)
         }
         Answer.Snoozed -> snooze(app, keys)
-        // Swiping the notification only closes the alarm; the dose stays unmarked.
+        // Swiping only closes the alarm; the dose stays unmarked.
         Answer.Dismissed -> Unit
     }
 }
 
-/**
- * Saves an answer given on the Today tab. The alarm needs no new time: a marked dose is left out when it goes off. If
- * the dose is ringing, the alarm ends, unless another dose rings with it.
- */
+// No alarm reset needed: marked doses are skipped when it fires. Ends the alarm unless another dose rings with it.
 suspend fun answerInApp(app: MediApp, answer: Answer, key: String) {
     recordAnswer(app, answer, setOf(key), DoseEventSource.App)
     val ringing = unanswered.getAndUpdate { reminders -> reminders.filterNot { it.dose.key == key } }
@@ -116,7 +105,7 @@ private fun endAlarm(app: MediApp) {
     app.getSystemService(NotificationManager::class.java).cancel(AlarmNotification)
 }
 
-/** Saves what was answered as dose events. A dose whose schedule is gone, such as a deleted medication's, is skipped. */
+// Skips doses whose schedule is gone, like a deleted medication's.
 private suspend fun recordAnswer(app: MediApp, answer: Answer, keys: Set<String>, source: DoseEventSource) {
     val schedules = app.database.medicationDao().schedules().first()
     val zone = ZoneId.systemDefault()
@@ -137,11 +126,6 @@ private suspend fun recordAnswer(app: MediApp, answer: Answer, keys: Set<String>
     if (events.isNotEmpty()) app.database.doseEventDao().insert(events)
 }
 
-/**
- * Keeps the alarm ringing until an answer. The sound and vibration are the app's own when the alarm screen is in front;
- * when the phone is in use, the notification's channel rings and vibrates instead, since Android 17 silences the app's
- * own background audio.
- */
 class AlarmService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val vibrator by lazy { getSystemService(Vibrator::class.java) }
@@ -150,11 +134,11 @@ class AlarmService : Service() {
     private var soundFromNotification = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Comes again with each new alarm while ringing: the notification then lists every unanswered dose.
+        // Called again for each new alarm while ringing; the notification lists every unanswered dose.
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED else 0
         val notifications = getSystemService(NotificationManager::class.java)
         if (!ringing) {
-            // Clears what an earlier alarm left, so this one alerts with its own sound.
+            // Clear the earlier alarm's notification so this one alerts again.
             notifications.cancel(AlarmNotification)
             soundFromNotification = intent?.getBooleanExtra(SoundFromNotificationExtra, false) == true
         }
@@ -167,8 +151,7 @@ class AlarmService : Service() {
         } else {
             if (!ringing) {
                 ringing = true
-                // Android 17 allows the app's own sound in the background only from a foreground service; the
-                // notification's sound needs no service and is used while the phone is in use.
+                // Android 17 only allows background audio from a foreground service.
                 if (!soundFromNotification) startRinging()
             }
             // A new alarm rings for the full time again.
@@ -181,7 +164,7 @@ class AlarmService : Service() {
     private fun startRinging() {
         ringtone = RingtoneManager.getRingtone(this, Settings.System.DEFAULT_ALARM_ALERT_URI)?.apply {
             audioAttributes = AlarmAudio
-            // shortcut: Android 8 cannot loop a ringtone, so there it plays once; loop it with MediaPlayer if those phones matter.
+            // shortcut: Android 8 can't loop a ringtone, so it plays once; use MediaPlayer if those phones matter.
             if (Build.VERSION.SDK_INT >= 28) isLooping = true
             play()
         }
@@ -194,10 +177,9 @@ class AlarmService : Service() {
         }
     }
 
-    // Nobody answered: the alarm goes quiet, and its notification stays with its buttons until one is pressed.
+    // Unanswered: go quiet, keep the notification and its buttons.
     private fun quiet() {
-        // The ringing notification's sound comes from its channel, so it is replaced by the silent one; the alarm
-        // screen's own ringtone ends with the service.
+        // Switch to the silent channel; the screen's ringtone stops with the service.
         val stop = if (soundFromNotification) ServiceCompat.STOP_FOREGROUND_REMOVE else ServiceCompat.STOP_FOREGROUND_DETACH
         ServiceCompat.stopForeground(this, stop)
         getSystemService(NotificationManager::class.java).notify(AlarmNotification, alarmNotification(this, unanswered.value, ringing = false))
@@ -214,11 +196,7 @@ class AlarmService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 }
 
-/**
- * While [ringing], the notification opens the alarm screen, over the lock screen too; afterwards it opens the app.
- * With [soundFromNotification] the channel supplies the sound, which the system plays even while the app is in the
- * background.
- */
+// While ringing it opens the alarm screen, over the lock screen too; afterwards the app.
 private fun alarmNotification(
     context: Context,
     reminders: List<Reminder>,
@@ -230,7 +208,7 @@ private fun alarmNotification(
         context,
         0,
         Intent(context, ReminderReceiver::class.java).setAction(answer.name).putExtra(KeysExtra, keys),
-        // Extras do not tell two pending intents apart, so the keys of the last alarm must be replaced.
+        // Extras don't make pending intents distinct, so replace the last alarm's keys.
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
     fun button(label: String, answer: Answer) = Notification.Action.Builder(null, label, reply(answer)).build()
@@ -245,7 +223,7 @@ private fun alarmNotification(
         .setContentText(one?.details ?: reminders.joinToString("\n") { "${it.title} · ${it.details}" })
         .setStyle(Notification.BigTextStyle())
         .setCategory(Notification.CATEGORY_ALARM)
-        // A notification that rings by itself must alert on every alarm, even if the phone still shows an earlier one.
+        // Must alert on every alarm, even if an earlier one is still shown.
         .setOnlyAlertOnce(!soundFromNotification)
         .setOngoing(ringing)
         .setContentIntent(if (ringing) screen else openApp(context))
@@ -253,11 +231,10 @@ private fun alarmNotification(
         .addAction(button(context.getString(R.string.taken), Answer.Taken))
         .addAction(button(context.getString(R.string.snooze, SnoozeFor.toMinutes()), Answer.Snoozed))
         .addAction(button(context.getString(R.string.skip), Answer.Skipped))
-    // The alarm screen brings the app in front, where its own sound is allowed; a notification in use rings by itself.
+    // The alarm screen puts the app in front, where its own sound is allowed.
     if (ringing && !soundFromNotification) builder.setFullScreenIntent(screen, true)
     return builder.build().apply {
-        // shortcut: pulling down the notification shade stops the sound before an answer; the notification and its
-        // buttons stay. Acceptable while the phone is in hand; the alarm screen still rings until an answer.
+        // shortcut: pulling down the shade stops the sound before an answer; fine while the phone is in hand.
         if (ringing && soundFromNotification) flags = flags or Notification.FLAG_INSISTENT
     }
 }

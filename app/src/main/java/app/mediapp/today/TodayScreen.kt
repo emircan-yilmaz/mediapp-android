@@ -86,18 +86,13 @@ import java.time.ZoneId
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * Today's planned doses, and a card that asks about one of them: the one picked from the list, or else the latest
- * unmarked one. Below them, the medications taken when needed and the next dose of those with none today. The data
- * comes from the same tables the alarm uses.
- */
 @Composable
 fun TodayScreen(medications: MedicationDao, events: DoseEventDao, snackbar: SnackbarHostState) {
-    // remember: without it every redraw would start a new database query.
+    // Without remember, every recomposition would start a new query.
     val medicationList by remember(medications) { medications.medications() }.collectAsState(initial = null)
     val schedules by remember(medications) { medications.schedules() }.collectAsState(initial = null)
     val doseEvents by remember(events) { events.all() }.collectAsState(initial = null)
-    // Past and upcoming change with the clock, not only with the tables; a minute is enough for both.
+    // Statuses also change with the clock; 30 s is close enough.
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -107,7 +102,7 @@ fun TodayScreen(medications: MedicationDao, events: DoseEventDao, snackbar: Snac
     }
     val context = LocalContext.current
     val app = context.applicationContext as MediApp
-    // Notifications can be turned off in the phone's settings meanwhile.
+    // Recheck on resume; notifications may have been turned off in settings.
     var reminded by remember { mutableStateOf(remindersOn(context)) }
     LifecycleResumeEffect(Unit) {
         reminded = remindersOn(context)
@@ -122,7 +117,7 @@ fun TodayScreen(medications: MedicationDao, events: DoseEventDao, snackbar: Snac
     val today = now.atZone(zone).toLocalDate()
 
     TodayHeader(today)
-    // All three are null until their first query runs: waiting for them avoids showing the doses as unmarked first.
+    // Wait for all three, or doses would briefly show as unmarked.
     val loadedMedications = medicationList ?: return
     val loadedSchedules = schedules ?: return
     val loadedEvents = doseEvents ?: return
@@ -145,7 +140,7 @@ fun TodayScreen(medications: MedicationDao, events: DoseEventDao, snackbar: Snac
             val saved = if (answer == Answer.Taken) R.string.dose_taken_saved else R.string.dose_skipped_saved
             val text = resources.getString(saved, planned.medication.name, planned.dose.at.toLocalTime().display())
             scope.launch {
-                // In the app's scope, so leaving the tab does not cancel the write.
+                // App scope, so leaving the tab doesn't cancel the write.
                 app.scope.launch { answerInApp(app, answer, planned.dose.key) }.join()
                 snackbar.currentSnackbarData?.dismiss()
                 snackbar.showSnackbar(text)
@@ -153,7 +148,7 @@ fun TodayScreen(medications: MedicationDao, events: DoseEventDao, snackbar: Snac
         },
         onTake = { item ->
             val at = Instant.now()
-            // The new dose counts for the limits at once, not at the next tick.
+            // So the new dose counts toward the limits right away.
             now = at
             saving = item.schedule.id
             val text = resources.getString(R.string.as_needed_saved, item.medication.name)
@@ -237,7 +232,7 @@ private fun TodayList(
         if (asNeeded.isNotEmpty() || next.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 asNeeded.forEach { item ->
-                    // Keyed, so a card's open warning stays with its medication if the list changes.
+                    // Keyed so an open warning stays with its card.
                     key(item.schedule.id) { AsNeededCard(item, today, zone, saving == item.schedule.id) { onTake(item) } }
                 }
                 next.forEach { NextDoseCard(it, today) }
@@ -284,7 +279,7 @@ private fun AnswerCard(dose: PlannedDose, onAnswer: (Answer) -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.taken), style = MaterialTheme.typography.titleMedium)
                 }
-                // Wider sides than the default 24 dp, so Atla is easier to hit and Aldım leaves it that much room.
+                // Wider than default so Atla is easier to hit.
                 FilledTonalButton(
                     onClick = { onAnswer(Answer.Skipped) },
                     modifier = Modifier.heightIn(min = 52.dp),
@@ -300,7 +295,7 @@ private fun AnswerCard(dose: PlannedDose, onAnswer: (Answer) -> Unit) {
 @Composable
 private fun NextDoseCard(dose: PlannedDose, today: LocalDate) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        // One element for TalkBack, read as a line.
+        // Read as one item by TalkBack.
         Row(
             Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically,

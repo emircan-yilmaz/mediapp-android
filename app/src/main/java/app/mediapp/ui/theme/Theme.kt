@@ -13,7 +13,7 @@ fun ThemeMode.isDark(): Boolean = when (this) {
     ThemeMode.Dark -> true
 }
 
-// No dynamic color on purpose: taking colors from the wallpaper would replace the app's own palette.
+// No dynamic color: wallpaper colors would replace the app's palette.
 @Composable
 fun MediAppTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     MaterialTheme(

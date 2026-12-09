@@ -310,7 +310,7 @@ class MedicationDraftTest {
             setOf(DraftError.ChangeDate),
             valid.copy(changeDate = today).errors(today, versioning = true, earliestChangeDate = today.plusDays(1)),
         )
-        // Without a new version the date is not used, so it is not checked.
+        // No new version, so the date isn't checked.
         assertEquals(emptySet<DraftError>(), valid.copy(changeDate = today).errors(today))
     }
 

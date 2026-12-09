@@ -32,10 +32,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** A medication taken when needed: where its limits stand, and a button that records a dose. Too early, it asks first. */
 @Composable
 fun AsNeededCard(item: AsNeededMedication, today: LocalDate, zone: ZoneId, saving: Boolean, onTake: () -> Unit) {
-    // The earliest time as it was at the tap, so the warning does not change if that time passes while it is open.
+    // Captured at the tap, so the warning doesn't change while open.
     var early by remember { mutableStateOf<Instant?>(null) }
     val take = {
         early = item.status.nextAllowedAt
@@ -74,7 +73,7 @@ fun AsNeededCard(item: AsNeededMedication, today: LocalDate, zone: ZoneId, savin
 
 @Composable
 private fun AsNeededInfo(item: AsNeededMedication, today: LocalDate, zone: ZoneId, modifier: Modifier = Modifier) {
-    // One element for TalkBack, read as a line.
+    // Read as one item by TalkBack.
     Row(
         modifier.semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
@@ -123,7 +122,7 @@ private fun lastDose(item: AsNeededMedication, today: LocalDate, zone: ZoneId): 
     return stringResource(R.string.as_needed_last, moment(last, today, zone))
 }
 
-/** "19:20" today, or "3 Ara 2026 09:00" on another day, so a time never points at the wrong day. */
+// "19:20" today, "3 Ara 2026 09:00" on other days
 private fun moment(instant: Instant, today: LocalDate, zone: ZoneId): String {
     val local = instant.atZone(zone)
     val time = local.toLocalTime().display()

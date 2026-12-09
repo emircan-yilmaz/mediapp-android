@@ -19,14 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
-/** Options where exactly one is chosen, one per row. */
 @Composable
 fun <T> ChoiceList(options: List<T>, selected: T, onSelect: (T) -> Unit, label: @Composable (T) -> String) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.selectableGroup()) {
             options.forEachIndexed { i, option ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                // The whole row is the touch target, so nobody has to aim for the small circle.
+                // Whole row is the touch target, not just the small circle.
                 Row(
                     Modifier
                         .fillMaxWidth()

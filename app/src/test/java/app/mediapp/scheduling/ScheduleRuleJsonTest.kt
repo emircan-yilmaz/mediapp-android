@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ScheduleRuleJsonTest {
-    // Gradle runs unit tests from the module folder (app/); fixtures/ is at the repository root.
+    // Tests run from app/; fixtures/ is at the repo root.
     private val fixtures = File("../fixtures")
 
     @Test

@@ -47,18 +47,18 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun MedicationsScreen(dao: MedicationDao, snackbar: SnackbarHostState, onOpen: (String) -> Unit) {
-    // remember: without it every redraw would start a new database query.
+    // Without remember, every recomposition would start a new query.
     val medications by remember(dao) { dao.medications() }.collectAsState(initial = null)
     val schedules by remember(dao) { dao.schedules() }.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
-    // null while the first query runs, so the empty message does not flash before the list.
+    // null until the first query returns, so the empty message doesn't flash.
     val loaded = medications ?: return
-    // Permissions for reminders are asked for only once there is a dose to remind.
+    // Ask for reminder permissions only once there's a dose to remind.
     val active = loaded.filter { it.archivedAt == null }.map { it.id }.toSet()
     if (schedules.any { it.medicationId in active && it.rule !is ScheduleRule.AsNeeded }) ReminderPermissionCard()
     MedicationList(
-        // In Turkish alphabetical order, as a person expects: Ç after C, İ after I, lowercase among the rest.
+        // Turkish collation, so Ç, İ and lowercase names don't sort after Z.
         loaded.sortedWith(compareBy(Collator.getInstance(Locale.forLanguageTag("tr"))) { it.name }),
         // shortcut: only the newest version is listed; older ones stay as history.
         schedules.groupBy { it.medicationId }.mapValues { (_, versions) -> versions.maxBy { it.startDate } },
@@ -66,7 +66,7 @@ fun MedicationsScreen(dao: MedicationDao, snackbar: SnackbarHostState, onOpen: (
         onArchiveChange = { medication, archived ->
             scope.launch {
                 val saved = dao.setArchived(medication, archived)
-                // The card moves out of sight, so say where it went and offer to undo a stray tap.
+                // The card disappears, so offer an undo for a stray tap.
                 snackbar.currentSnackbarData?.dismiss()
                 val result = snackbar.showSnackbar(
                     resources.getString(if (archived) R.string.archived_message else R.string.unarchived_message, medication.name),
@@ -99,7 +99,7 @@ private fun MedicationList(
 
     val (active, archived) = medications.partition { it.archivedAt == null }
     var showArchive by rememberSaveable { mutableStateOf(false) }
-    // Bottom padding keeps the last row clear of the add button.
+    // Keeps the last row clear of the add button.
     LazyColumn(contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (active.isEmpty()) {
             item {
@@ -136,7 +136,7 @@ private fun MedicationRow(
     onDelete: () -> Unit,
 ) {
     Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        // Less padding at the top and right: the menu button brings its own space around the icon.
+        // The menu button has its own padding.
         Row(
             Modifier
                 .fillMaxWidth()
@@ -147,7 +147,7 @@ private fun MedicationRow(
             FormIcon(medication.form)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                // The menu button shares the name's line, so the schedule below gets the card's full width.
+                // Menu on the name's line, so the schedule gets the full width.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         listOfNotNull(medication.name, medication.strength).joinToString(" "),

@@ -40,7 +40,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.mediapp.R
 
-/** What keeps reminders from working as they should, the more serious first. */
 private enum class Missing(
     @StringRes val title: Int,
     @StringRes val text: Int,
@@ -55,23 +54,22 @@ private enum class Missing(
 private fun missing(context: Context): Missing? {
     val notifications = context.getSystemService(NotificationManager::class.java)
     return when {
-        // A single kind of notification can be turned off too: a long press on one of them offers that.
+        // A single channel can be turned off too (long press on a notification).
         !notifications.areNotificationsEnabled() ||
             notifications.notificationChannels.any { it.importance == NotificationManager.IMPORTANCE_NONE } -> Missing.Notifications
         Build.VERSION.SDK_INT >= 31 && !context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms() -> Missing.ExactAlarms
         Build.VERSION.SDK_INT >= 34 && !notifications.canUseFullScreenIntent() -> Missing.FullScreen
-        // Samsung puts unused apps to sleep, and a sleeping app's alarm can come late. Other phones leave exact alarms
-        // alone, so the extra step would only be noise there.
+        // Samsung puts unused apps to sleep, which delays their alarms. Other phones don't need this step.
         Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
             !context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName) -> Missing.Battery
         else -> null
     }
 }
 
-/** Whether a reminder reaches the user at all: notifications are on, though without the rest it may come late or without its screen. */
+// Notifications are enough to be reminded; the rest only affects timing and the alarm screen.
 fun remindersOn(context: Context) = missing(context) != Missing.Notifications
 
-// Each page is opened only on the Android versions that have it, as missing() decides.
+// missing() only returns pages the running Android version has.
 @SuppressLint("InlinedApi")
 private fun Missing.settings(context: Context): Intent {
     val app = Uri.fromParts("package", context.packageName, null)
@@ -83,12 +81,7 @@ private fun Missing.settings(context: Context): Intent {
     }
 }
 
-/**
- * Asks for what reminders need: notifications, then (from Android 12 on) alarms on the minute, then (from Android 14 on)
- * the alarm screen, and on Samsung the battery setting that keeps the app out of sleep. Shown only while something is
- * missing. All can be changed in the phone's settings, so they are checked again each time the app comes back to the
- * screen.
- */
+// Shown while something is missing; rechecked on resume since any of it can change in settings.
 @Composable
 fun ReminderPermissionCard() {
     val context = LocalContext.current
@@ -98,25 +91,22 @@ fun ReminderPermissionCard() {
         missing = missing(context)
         onPauseOrDispose {}
     }
-    // One tap goes through everything missing: each settings page is followed by the next one. A page left without
-    // its permission ends the walk, or it would open again and again. Left to more taps, the card only changes its
-    // words, and a tap looks like it did nothing.
+    // One tap walks through every missing page. One left unchanged ends the walk, or it would keep reopening.
     var opened by rememberSaveable { mutableStateOf<Missing?>(null) }
     lateinit var openSettings: ActivityResultLauncher<Intent>
     fun open(page: Missing) {
         opened = page
         openSettings.launch(page.settings(context))
     }
-    // The settings pages return no result: the callback only says the user is back. The battery page is left to a tap
-    // of its own, so the card can explain what to change there before it opens.
+    // Settings pages return no result. Battery waits for its own tap so the card can explain it first.
     openSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         missing(context)?.takeIf { it != opened && it != Missing.Battery }?.let(::open)
     }
     val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         when {
-            // The battery page waits for a tap of its own, like the settings callback above.
+            // Battery waits for its own tap, see above.
             granted -> missing(context)?.takeIf { it != Missing.Battery }?.let(::open)
-            // After two refusals Android stops asking and refuses on its own; then only the settings page is left.
+            // After two refusals Android stops asking, so fall back to the settings page.
             activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == false -> open(Missing.Notifications)
         }
     }
@@ -124,7 +114,7 @@ fun ReminderPermissionCard() {
     PermissionCard(page.title, page.text, page.action) {
         val notAsked = Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        // Granted but still off means notifications were turned off in settings, where only the user can turn them on.
+        // Granted but off: turned off in settings, where only the user can turn it back on.
         if (page == Missing.Notifications && notAsked) askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else open(page)
     }
 }
