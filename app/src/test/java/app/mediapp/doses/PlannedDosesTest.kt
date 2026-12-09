@@ -3,8 +3,10 @@ package app.mediapp.doses
 import app.mediapp.medications.Medication
 import app.mediapp.medications.MedicationForm
 import app.mediapp.medications.Schedule
+import app.mediapp.medications.display
 import app.mediapp.reminders.Dose
 import app.mediapp.scheduling.ScheduleRule
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -25,10 +27,13 @@ class PlannedDosesTest {
         createdAt = Instant.EPOCH, updatedAt = Instant.EPOCH,
     )
 
-    private fun schedule(id: String, medicationId: String, vararg times: String) = Schedule(
-        id = id, medicationId = medicationId, startDate = date, doseAmount = 1.0, doseUnit = "tablet",
-        rule = ScheduleRule.Daily(times.map(LocalTime::parse)), createdAt = Instant.EPOCH, updatedAt = Instant.EPOCH,
+    private fun schedule(id: String, medicationId: String, rule: ScheduleRule, start: LocalDate = date) = Schedule(
+        id = id, medicationId = medicationId, startDate = start, doseAmount = 1.0, doseUnit = "tablet",
+        rule = rule, createdAt = Instant.EPOCH, updatedAt = Instant.EPOCH,
     )
+
+    private fun schedule(id: String, medicationId: String, vararg times: String) =
+        schedule(id, medicationId, ScheduleRule.Daily(times.map(LocalTime::parse)))
 
     private fun event(
         id: String,
@@ -79,14 +84,64 @@ class PlannedDosesTest {
             date,
             listOf(medication("m", "Antibiyotik")),
             listOf(antibiotic),
-            listOf(event("1", "m", "i", at("2026-12-02T08:00"), DoseAction.Taken, at("2026-12-02T08:30"))),
+            listOf(event("1", "m", "i", at("2026-12-02T08:00"), DoseAction.Taken, at("2026-12-02T08:30:41"))),
             now = at("2026-12-02T21:00"),
             zone = zone,
         )
 
-        assertEquals(listOf("08:00", "20:30"), doses.map { it.dose.at.toLocalTime().toString() })
+        // The moved dose keeps the seconds it was taken at; only the minute is shown.
+        assertEquals(listOf("08:00", "20:30"), doses.map { it.dose.at.toLocalTime().display() })
         assertEquals(DoseStatus.Taken, doses.first().status)
         assertEquals(DoseStatus.Unmarked, doses.last().status)
+    }
+
+    @Test
+    fun `the answer card asks about the picked dose, or else the latest unmarked one`() {
+        val doses = dosesOn(
+            date,
+            listOf(medication("m", "Beloc")),
+            listOf(schedule("m", "m", "08:00", "12:00", "14:00", "20:00")),
+            listOf(event("1", "m", "m", at("2026-12-02T08:00"), DoseAction.Taken, at("2026-12-02T08:07"))),
+            now = at("2026-12-02T15:00"),
+            zone = zone,
+        )
+        fun asking(picked: String?) =
+            answeringDose(doses, picked?.let { "m@${at(it)}" })?.dose?.at?.toLocalTime()?.toString()
+
+        assertEquals("14:00", asking(null))
+        assertEquals("12:00", asking("2026-12-02T12:00"))
+        assertEquals("20:00", asking("2026-12-02T20:00"))
+        // An answered dose is not asked about again.
+        assertEquals("14:00", asking("2026-12-02T08:00"))
+        assertNull(answeringDose(doses.filter { it.status != DoseStatus.Unmarked }, null))
+    }
+
+    @Test
+    fun `the look-ahead shows only the next dose of medications with none today`() {
+        val next = nextDoses(
+            date,
+            listOf(
+                medication("d", "Beloc"), medication("w", "Alerji aşısı"), medication("e", "B12 iğnesi"),
+                medication("l", "Yeni ilaç"), medication("a", "Parol"), medication("x", "Eski ilaç", archived = true),
+            ),
+            listOf(
+                schedule("d", "d", "08:00"),
+                schedule("w", "w", ScheduleRule.Weekly(listOf(DayOfWeek.THURSDAY), listOf(LocalTime.of(10, 30)))),
+                schedule("e", "e", ScheduleRule.EveryNDays(15, listOf(LocalTime.of(9, 0))), start = date.minusDays(1)),
+                schedule("l", "l", ScheduleRule.Daily(listOf(LocalTime.of(9, 0))), start = LocalDate.parse("2026-12-14")),
+                schedule("a", "a", ScheduleRule.AsNeeded(minHoursBetween = 6, maxPerDay = 4)),
+                schedule("x", "x", ScheduleRule.Weekly(listOf(DayOfWeek.FRIDAY), listOf(LocalTime.of(9, 0)))),
+            ),
+            emptyList(),
+            now = at("2026-12-02T15:00"),
+            zone = zone,
+        )
+
+        assertEquals(listOf("Alerji aşısı", "Yeni ilaç", "B12 iğnesi"), next.map { it.medication.name })
+        assertEquals(
+            listOf(at("2026-12-03T10:30"), at("2026-12-14T09:00"), at("2026-12-16T09:00")),
+            next.map { it.dose.at.toInstant() },
+        )
     }
 
     @Test

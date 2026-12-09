@@ -68,6 +68,9 @@ private fun missing(context: Context): Missing? {
     }
 }
 
+/** Whether a reminder reaches the user at all: notifications are on, though without the rest it may come late or without its screen. */
+fun remindersOn(context: Context) = missing(context) != Missing.Notifications
+
 // Each page is opened only on the Android versions that have it, as missing() decides.
 @SuppressLint("InlinedApi")
 private fun Missing.settings(context: Context): Intent {

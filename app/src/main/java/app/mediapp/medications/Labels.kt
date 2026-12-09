@@ -8,9 +8,11 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 // The app's text is Turkish only, so dates and day names are too, whatever the phone's language is.
@@ -20,14 +22,33 @@ private val DateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).w
 /** "1 Ara 2026". */
 fun LocalDate.display(): String = format(DateFormat)
 
+/** "9 Aralık". */
+fun LocalDate.dayMonth(): String = format(DateTimeFormatter.ofPattern("d MMMM", Turkish))
+
 /** "Aralık 2026". */
 fun YearMonth.display(): String = format(DateTimeFormatter.ofPattern("MMMM yyyy", Turkish))
 
 /** "Pazartesi", or "Pzt" when [short]. */
 fun DayOfWeek.display(short: Boolean = false): String = getDisplayName(if (short) TextStyle.SHORT else TextStyle.FULL, Turkish)
 
-// LocalTime prints as "08:00" when it has no seconds, and times here never do.
-private fun List<LocalTime>.display() = joinToString(", ")
+/** "08:00". A dose moved by one taken late keeps the seconds it was taken at, which are not shown. */
+fun LocalTime.display(): String = truncatedTo(ChronoUnit.MINUTES).toString()
+
+private fun List<LocalTime>.display() = joinToString(", ") { it.display() }
+
+/** "Yarın 10:30", the weekday within the week ("Cuma 10:30"), later the date ("16 Aralık 10:30"). */
+fun dayAndTime(at: ZonedDateTime, today: LocalDate, tomorrow: String): String {
+    val day = at.toLocalDate()
+    val name = when (ChronoUnit.DAYS.between(today, day)) {
+        1L -> tomorrow
+        in 2L..6L -> day.dayOfWeek.display()
+        else -> if (day.year == today.year) day.dayMonth() else "${day.dayMonth()} ${day.year}"
+    }
+    return "$name ${at.toLocalTime().display()}"
+}
+
+/** "1 tablet · tok karnına". */
+val Schedule.doseDetails get() = listOfNotNull("${formatAmount(doseAmount)} $doseUnit", instructions).joinToString(" · ")
 
 /** "1 tablet · Her gün · 08:00, 20:00". */
 @Composable

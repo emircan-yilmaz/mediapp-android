@@ -168,9 +168,10 @@ private fun Home(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 24.dp)) {
-            Text(stringResource(tab.label), style = MaterialTheme.typography.headlineMedium)
+            // Today puts its title under the date.
+            if (tab != Tab.Today) Text(stringResource(tab.label), style = MaterialTheme.typography.headlineMedium)
             when (tab) {
-                Tab.Today -> TodayScreen(dao, doseEvents)
+                Tab.Today -> TodayScreen(dao, doseEvents, snackbar)
                 Tab.Calendar -> CalendarScreen(profileId, dao, doseEvents, snackbar)
                 Tab.Profile -> Column(Modifier.padding(top = 24.dp)) { ProfileScreen(themeMode, onThemeModeChange) }
                 Tab.Medications -> MedicationsScreen(dao, snackbar, onOpenMedication)

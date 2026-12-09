@@ -34,6 +34,7 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 
 /** Doses whose alarm went off and has not been answered yet. The alarm screen shows them; a new alarm adds to them. */
@@ -86,9 +87,7 @@ fun ring(app: MediApp, reminders: List<Reminder>) {
 
 /** Ends the alarm with the user's answer; a snoozed one rings again later. */
 suspend fun answerAlarm(app: MediApp, answer: Answer, keys: Set<String>, source: DoseEventSource) {
-    unanswered.value = emptyList()
-    app.stopService(Intent(app, AlarmService::class.java))
-    app.getSystemService(NotificationManager::class.java).cancel(AlarmNotification)
+    endAlarm(app)
     when (answer) {
         Answer.Taken, Answer.Skipped -> {
             recordAnswer(app, answer, keys, source)
@@ -99,6 +98,22 @@ suspend fun answerAlarm(app: MediApp, answer: Answer, keys: Set<String>, source:
         // Swiping the notification only closes the alarm; the dose stays unmarked.
         Answer.Dismissed -> Unit
     }
+}
+
+/**
+ * Saves an answer given on the Today tab. The alarm needs no new time: a marked dose is left out when it goes off. If
+ * the dose is ringing, the alarm ends, unless another dose rings with it.
+ */
+suspend fun answerInApp(app: MediApp, answer: Answer, key: String) {
+    recordAnswer(app, answer, setOf(key), DoseEventSource.App)
+    val ringing = unanswered.getAndUpdate { reminders -> reminders.filterNot { it.dose.key == key } }
+    if (ringing.singleOrNull()?.dose?.key == key) endAlarm(app)
+}
+
+private fun endAlarm(app: MediApp) {
+    unanswered.value = emptyList()
+    app.stopService(Intent(app, AlarmService::class.java))
+    app.getSystemService(NotificationManager::class.java).cancel(AlarmNotification)
 }
 
 /** Saves what was answered as dose events. A dose whose schedule is gone, such as a deleted medication's, is skipped. */

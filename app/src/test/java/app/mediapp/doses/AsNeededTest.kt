@@ -1,8 +1,5 @@
-package app.mediapp.calendar
+package app.mediapp.doses
 
-import app.mediapp.doses.DoseAction
-import app.mediapp.doses.DoseEvent
-import app.mediapp.doses.DoseEventSource
 import app.mediapp.medications.Medication
 import app.mediapp.medications.MedicationForm
 import app.mediapp.medications.Schedule

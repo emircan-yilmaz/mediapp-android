@@ -25,6 +25,7 @@ import app.mediapp.doses.DoseEventSource
 import app.mediapp.doses.latestByDose
 import app.mediapp.doses.takenAt
 import app.mediapp.medications.Medication
+import app.mediapp.medications.display
 import app.mediapp.medications.formatAmount
 import app.mediapp.ui.theme.LightColors
 import java.time.Duration
@@ -65,7 +66,7 @@ data class Reminder(val medication: Medication, val dose: Dose) {
 
     /** "08:00 · 1 tablet · tok karnına". The time is written out, since a late reminder comes after it. */
     val details get() = with(dose.schedule) {
-        listOfNotNull(dose.at.toLocalTime().toString(), "${formatAmount(doseAmount)} $doseUnit", instructions).joinToString(" · ")
+        listOfNotNull(dose.at.toLocalTime().display(), "${formatAmount(doseAmount)} $doseUnit", instructions).joinToString(" · ")
     }
 }
 
@@ -81,8 +82,9 @@ suspend fun syncReminders(app: MediApp) = lock.withLock {
     val events = app.database.doseEventDao().all().first()
     // An interval dose taken late moves the doses after it; the engine walks the plan from the first dose.
     val takenAt = events.takenAt()
-    // A dose already marked on this phone does not ring again if its alarm was left behind.
+    // A dose already marked on this phone does not ring again, whether its alarm was left behind or it was snoozed.
     val marked = events.latestByDose().filterValues { it.action != DoseAction.Undone }.keys
+    fun unmarked(doses: List<Dose>) = doses.filter { (it.schedule.id to it.at.toInstant()) !in marked }
     val zone = ZoneId.systemDefault()
     val now = Instant.now()
     val prefs = prefs(app)
@@ -94,12 +96,11 @@ suspend fun syncReminders(app: MediApp) = lock.withLock {
     // It was set for the first dose after the previous sync, so the doses from its time until now are the ones to ring.
     // When it is not due yet, nothing is waiting, and a past dose of a medication added just now is not reminded.
     val due = if (alarmAt != null && alarmAt <= now) {
-        dosesBetween(schedules, maxOf(alarmAt, now - CatchUp), now, zone, takenAt)
-            .filter { (it.schedule.id to it.at.toInstant()) !in marked }
+        unmarked(dosesBetween(schedules, maxOf(alarmAt, now - CatchUp), now, zone, takenAt))
     } else emptyList()
     // Snoozed doses ring again at their time, or along with any dose that rings before it.
     val ringSnoozed = snoozeAt != null && (snoozeAt <= now || due.isNotEmpty())
-    val snoozed = if (ringSnoozed) prefs.getStringSet(SnoozedKey, null).orEmpty().mapNotNull { schedules.doseFor(it, zone) } else emptyList()
+    val snoozed = if (ringSnoozed) unmarked(prefs.getStringSet(SnoozedKey, null).orEmpty().mapNotNull { schedules.doseFor(it, zone) }) else emptyList()
     val reminders = (snoozed + due).map { Reminder(medications.getValue(it.schedule.medicationId), it) }
     if (reminders.isNotEmpty()) ring(app, reminders)
     val next = listOfNotNull(nextDoseAfter(schedules, now, zone, takenAt), snoozeAt?.takeUnless { ringSnoozed }).minOrNull()

@@ -4,12 +4,15 @@ import app.mediapp.medications.Medication
 import app.mediapp.medications.Schedule
 import app.mediapp.reminders.Dose
 import app.mediapp.reminders.dosesBetween
+import app.mediapp.reminders.key
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
 /** How a planned dose stands at the moment asked about. Mirrors the backend calendar's statuses. */
 enum class DoseStatus { Upcoming, Unmarked, Taken, Skipped }
+
+val DoseStatus.answered get() = this == DoseStatus.Taken || this == DoseStatus.Skipped
 
 /** A planned dose, with its medication and the answer given to it, if any. */
 data class PlannedDose(
@@ -67,6 +70,29 @@ fun dosesOn(
     now: Instant,
     zone: ZoneId,
 ): List<PlannedDose> = plannedDoses(date, date, medications, schedules, events, now, zone)
+
+/** The dose to ask about: the one picked from the list while it is unanswered, otherwise the latest unmarked one. */
+fun answeringDose(doses: List<PlannedDose>, selected: String?): PlannedDose? {
+    val open = doses.filter { !it.status.answered }
+    return open.find { it.dose.key == selected } ?: open.lastOrNull { it.status == DoseStatus.Unmarked }
+}
+
+/** The next dose of each medication with none on [today], soonest first: one taken weekly, say, or starting later. */
+fun nextDoses(
+    today: LocalDate,
+    medications: List<Medication>,
+    schedules: List<Schedule>,
+    events: List<DoseEvent>,
+    now: Instant,
+    zone: ZoneId,
+): List<PlannedDose> {
+    val dueToday = dosesOn(today, medications, schedules, events, now, zone).map { it.medication.id }.toSet()
+    // shortcut: a year ahead, the longest gap a plan allows, so a plan starting later than that is left out; look from
+    // each schedule's start if such plans come up.
+    return plannedDoses(
+        today.plusDays(1), today.plusDays(366), medications, schedules.filter { it.medicationId !in dueToday }, events, now, zone,
+    ).distinctBy { it.medication.id }
+}
 
 /** A dose taken outside the plan, such as one of a medication taken when needed. */
 data class ExtraDose(val medication: Medication, val event: DoseEvent)

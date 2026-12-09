@@ -18,15 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,11 +51,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.mediapp.R
 import app.mediapp.data.newId
+import app.mediapp.doses.AsNeededMedication
 import app.mediapp.doses.DayMark
 import app.mediapp.doses.DoseEventDao
 import app.mediapp.doses.DoseStatus
 import app.mediapp.doses.ExtraDose
 import app.mediapp.doses.PlannedDose
+import app.mediapp.doses.asNeededDose
+import app.mediapp.doses.asNeededMedications
 import app.mediapp.doses.dayMark
 import app.mediapp.doses.extraDoses
 import app.mediapp.doses.plannedDoses
@@ -67,11 +67,11 @@ import app.mediapp.medications.MedicationDao
 import app.mediapp.medications.MedicationForm
 import app.mediapp.medications.Schedule
 import app.mediapp.medications.display
-import app.mediapp.medications.formatAmount
 import app.mediapp.reminders.Dose
 import app.mediapp.reminders.key
 import app.mediapp.scheduling.AsNeededStatus
 import app.mediapp.scheduling.ScheduleRule
+import app.mediapp.ui.AsNeededCard
 import app.mediapp.ui.DoseRow
 import app.mediapp.ui.theme.DoseTaken
 import app.mediapp.ui.theme.DoseTakenDark
@@ -84,7 +84,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -131,7 +130,6 @@ fun CalendarScreen(profileId: String, medications: MedicationDao, events: DoseEv
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     var saving by remember { mutableStateOf<String?>(null) }
-    var early by remember { mutableStateOf<AsNeededMedication?>(null) }
 
     fun take(item: AsNeededMedication) {
         scope.launch {
@@ -162,25 +160,8 @@ fun CalendarScreen(profileId: String, medications: MedicationDao, events: DoseEv
             selectedText = date.toString()
             monthText = YearMonth.from(date).toString()
         },
-        onTake = { item -> if (item.status.nextAllowedAt != null) early = item else take(item) },
+        onTake = { take(it) },
     )
-
-    early?.let { item ->
-        val next = moment(item.status.nextAllowedAt!!, today, zone)
-        AlertDialog(
-            onDismissRequest = { early = null },
-            title = { Text(stringResource(R.string.as_needed_early_title)) },
-            text = { Text(stringResource(R.string.as_needed_early_text, item.medication.name, next)) },
-            confirmButton = {
-                TextButton(onClick = { early = null; take(item) }) {
-                    Text(stringResource(R.string.as_needed_take_anyway))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { early = null }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
-    }
 }
 
 @Composable
@@ -234,7 +215,9 @@ private fun CalendarList(
                 )
             }
         }
-        items(doses, key = { it.dose.key }) { DoseRow(it, zone) }
+        items(doses, key = { it.dose.key }) {
+            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) { DoseRow(it, zone) }
+        }
         if (extras.isNotEmpty()) {
             item { SectionTitle(stringResource(R.string.calendar_extra_doses)) }
             items(extras, key = { it.event.id }) { ExtraDoseRow(it, zone) }
@@ -400,7 +383,7 @@ private fun ExtraDoseRow(extra: ExtraDose, zone: ZoneId) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(16.dp)) {
             Text(
-                extra.event.occurredAt.atZone(zone).toLocalTime().truncatedTo(ChronoUnit.MINUTES).toString(),
+                extra.event.occurredAt.atZone(zone).toLocalTime().display(),
                 style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
             )
             Spacer(Modifier.width(16.dp))
@@ -420,57 +403,6 @@ private fun ExtraDoseRow(extra: ExtraDose, zone: ZoneId) {
             }
         }
     }
-}
-
-@Composable
-private fun AsNeededCard(item: AsNeededMedication, today: LocalDate, zone: ZoneId, saving: Boolean, onTake: () -> Unit) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    listOfNotNull(item.medication.name, item.medication.strength).joinToString(" "),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(asNeededStatus(item, today, zone), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "${formatAmount(item.schedule.doseAmount)} ${item.schedule.doseUnit} · ${lastDose(item, today, zone)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Button(onClick = onTake, enabled = !saving, modifier = Modifier.heightIn(min = 52.dp)) {
-                Text(stringResource(R.string.taken))
-            }
-        }
-    }
-}
-
-@Composable
-private fun asNeededStatus(item: AsNeededMedication, today: LocalDate, zone: ZoneId): String {
-    val count = item.status.takenInLast24Hours
-    val max = item.rule.maxPerDay
-    val next = item.status.nextAllowedAt?.let { moment(it, today, zone) }
-    return when {
-        item.rule.minHoursBetween == null && max == null -> stringResource(R.string.as_needed_count, count)
-        next != null && max != null -> stringResource(R.string.as_needed_earliest_count, next, count, max)
-        next != null -> stringResource(R.string.as_needed_earliest, next)
-        max != null -> stringResource(R.string.as_needed_now_count, count, max)
-        else -> stringResource(R.string.as_needed_now)
-    }
-}
-
-@Composable
-private fun lastDose(item: AsNeededMedication, today: LocalDate, zone: ZoneId): String {
-    val last = item.status.lastTakenAt ?: return stringResource(R.string.as_needed_never)
-    return stringResource(R.string.as_needed_last, moment(last, today, zone))
-}
-
-/** "19:20" today, or "3 Ara 09:00" on another day, so a time never points at the wrong day. */
-private fun moment(instant: Instant, today: LocalDate, zone: ZoneId): String {
-    val local = instant.atZone(zone)
-    val time = local.toLocalTime().truncatedTo(ChronoUnit.MINUTES).toString()
-    return if (local.toLocalDate() == today) time else "${local.toLocalDate().display()} $time"
 }
 
 @Preview(name = "Açık")

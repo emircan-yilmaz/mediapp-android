@@ -27,6 +27,17 @@
     <string name="today_dose_skipped">Atlandı</string>
     <string name="today_dose_unmarked">İşaretlenmedi</string>
     <string name="today_dose_upcoming">Bekliyor</string>
+    <string name="reminder_set">Hatırlatma kurulu</string>
+    <string name="today_doses">Günün dozları</string>
+    <string name="answer_question">Bu dozu aldın mı?</string>
+    <string name="answer_unmarked">%1$s · işaretlenmedi</string>
+    <string name="answer_upcoming">%1$s · saati gelmedi</string>
+    <!-- TalkBack reads it as "... için iki kez dokunun". -->
+    <string name="answer_on_card">üstteki kartta cevaplamak</string>
+    <string name="dose_taken_saved">%1$s (%2$s) alındı olarak kaydedildi.</string>
+    <string name="dose_skipped_saved">%1$s (%2$s) atlandı olarak kaydedildi.</string>
+    <!-- A medication's next dose: "Yarın 10:30". -->
+    <string name="tomorrow">Yarın</string>
 
     <string name="calendar_previous_month">Önceki ay</string>
     <string name="calendar_next_month">Sonraki ay</string>
