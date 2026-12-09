@@ -386,7 +386,7 @@ private fun DraftForm(
                 draft.endDate?.display() ?: stringResource(R.string.no_end_date),
                 onClear = if (draft.endDate != null) ({ update { it.copy(endDate = null) } }) else null,
             ) {
-                pickDate = DatePick(draft.endDate ?: changeDate ?: draft.startDate, { it >= endMin }) { d -> update { it.copy(endDate = d) } }
+                pickDate = DatePick(draft.endDate ?: maxOf(endMin, LocalDate.now()), { it >= endMin }) { d -> update { it.copy(endDate = d) } }
             }
             ErrorText(error(DraftError.EndDate))
         }
