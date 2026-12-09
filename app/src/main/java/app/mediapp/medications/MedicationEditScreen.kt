@@ -1,6 +1,7 @@
 package app.mediapp.medications
 
 import android.database.SQLException
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.FilterChip
@@ -91,6 +94,9 @@ fun MedicationEditScreen(
         MedicationDraft(form = form, doseUnit = units.getValue(form), startDate = LocalDate.now())
     // Saveable, so typed values survive rotation and process death.
     var draft by rememberSaveable { mutableStateOf(if (medicationId == null) newDraft() else null) }
+    // What the form opened with, to ask before leaving with changes.
+    var opened by rememberSaveable { mutableStateOf(draft) }
+    var confirmLeave by rememberSaveable { mutableStateOf(false) }
     // null when adding, and while loading.
     var saved by remember { mutableStateOf<Medication?>(null) }
     var savedSchedule by remember { mutableStateOf<Schedule?>(null) }
@@ -113,6 +119,7 @@ fun MedicationEditScreen(
         if (draft != null) return@LaunchedEffect
         draft = schedule?.let { draftOf(medication, it, today, recordedTimesOn(it, today, savedEvents, zone)) }
             ?: newDraft(medication.form).copy(name = medication.name, strength = medication.strength.orEmpty())
+        opened = draft
     }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -126,6 +133,11 @@ fun MedicationEditScreen(
     // Today stays on the old plan if it has an answer.
     val earliestChangeDate = if (recordedToday.isEmpty()) today else today.plusDays(1)
     val errors = current?.errors(versioning = versioning, earliestChangeDate = earliestChangeDate).orEmpty()
+
+    fun leave() {
+        if (draft != opened) confirmLeave = true else onDone()
+    }
+    BackHandler(enabled = draft != opened) { confirmLeave = true }
 
     // A second tap while saving does nothing, so a double tap can't save twice.
     fun finish(@StringRes failure: Int, change: suspend () -> Unit) {
@@ -147,7 +159,7 @@ fun MedicationEditScreen(
             TopAppBar(
                 title = { Text(stringResource(if (medicationId == null) R.string.add_medication else R.string.edit_medication)) },
                 navigationIcon = {
-                    IconButton(onClick = onDone) { Icon(painterResource(R.drawable.ic_arrow_left_bold), stringResource(R.string.back)) }
+                    IconButton(onClick = ::leave) { Icon(painterResource(R.drawable.ic_arrow_left_bold), stringResource(R.string.back)) }
                 },
                 actions = {
                     saved?.let { m ->
@@ -195,6 +207,19 @@ fun MedicationEditScreen(
         }
     }
     failed?.let { FailedDialog(it) { failed = null } }
+    if (confirmLeave) {
+        AlertDialog(
+            onDismissRequest = { confirmLeave = false },
+            title = { Text(stringResource(R.string.leave_title)) },
+            text = { Text(stringResource(R.string.leave_text)) },
+            confirmButton = {
+                TextButton(onClick = onDone, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    Text(stringResource(R.string.leave))
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text(stringResource(R.string.keep_editing)) } },
+        )
+    }
 }
 
 @Composable

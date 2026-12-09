@@ -15,6 +15,10 @@
     <string name="cancel">Vazgeç</string>
     <string name="failed">Yapılamadı. Bir daha dene.</string>
     <string name="save_failed">Kaydedilemedi. Bir daha dene.</string>
+    <string name="leave_title">Kaydetmeden çıkılsın mı?</string>
+    <string name="leave_text">Yaptığın değişiklikler silinir.</string>
+    <string name="leave">Çık</string>
+    <string name="keep_editing">Düzenlemeye devam et</string>
 
     <string name="add_medication">İlaç ekle</string>
     <string name="edit_medication">İlacı düzenle</string>
