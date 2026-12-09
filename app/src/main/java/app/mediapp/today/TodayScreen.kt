@@ -1,5 +1,6 @@
 package app.mediapp.today
 
+import android.database.SQLException
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,6 +76,7 @@ import app.mediapp.scheduling.AsNeededStatus
 import app.mediapp.scheduling.ScheduleRule
 import app.mediapp.ui.AsNeededCard
 import app.mediapp.ui.DoseRow
+import app.mediapp.ui.FailedDialog
 import app.mediapp.ui.FormIcon
 import app.mediapp.ui.color
 import app.mediapp.ui.icon
@@ -83,6 +85,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -110,6 +113,7 @@ fun TodayScreen(medications: MedicationDao, events: DoseEventDao, snackbar: Snac
     }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
@@ -140,8 +144,13 @@ fun TodayScreen(medications: MedicationDao, events: DoseEventDao, snackbar: Snac
             val saved = if (answer == Answer.Taken) R.string.dose_taken_saved else R.string.dose_skipped_saved
             val text = resources.getString(saved, planned.medication.name, planned.dose.at.toLocalTime().display())
             scope.launch {
-                // App scope, so leaving the tab doesn't cancel the write.
-                app.scope.launch { answerInApp(app, answer, planned.dose.key) }.join()
+                try {
+                    // App scope, so leaving the tab doesn't cancel the write.
+                    app.scope.async { answerInApp(app, answer, planned.dose.key) }.await()
+                } catch (_: SQLException) {
+                    failed = true
+                    return@launch
+                }
                 snackbar.currentSnackbarData?.dismiss()
                 snackbar.showSnackbar(text)
             }
@@ -153,15 +162,22 @@ fun TodayScreen(medications: MedicationDao, events: DoseEventDao, snackbar: Snac
             saving = item.schedule.id
             val text = resources.getString(R.string.as_needed_saved, item.medication.name)
             scope.launch {
-                app.scope.launch {
-                    events.insert(listOf(asNeededDose(newId(), app.profileId, item.medication.id, item.schedule.id, at)))
-                }.join()
-                saving = null
+                try {
+                    app.scope.async {
+                        events.insert(listOf(asNeededDose(newId(), app.profileId, item.medication.id, item.schedule.id, at)))
+                    }.await()
+                } catch (_: SQLException) {
+                    failed = true
+                    return@launch
+                } finally {
+                    saving = null
+                }
                 snackbar.currentSnackbarData?.dismiss()
                 snackbar.showSnackbar(text)
             }
         },
     )
+    if (failed) FailedDialog { failed = false }
 }
 
 @Composable

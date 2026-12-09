@@ -11,6 +11,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.SQLException
 import android.media.AudioAttributes
 import android.os.Build
 import android.provider.Settings
@@ -186,7 +187,11 @@ class ReminderReceiver : BroadcastReceiver() {
                 if (answer == null) {
                     syncReminders(app)
                 } else {
-                    answerAlarm(app, answer, intent.getStringArrayExtra(KeysExtra).orEmpty().toSet(), DoseEventSource.Notification)
+                    try {
+                        answerAlarm(app, answer, intent.getStringArrayExtra(KeysExtra).orEmpty().toSet(), DoseEventSource.Notification)
+                    } catch (_: SQLException) {
+                        // Not saved; the alarm keeps ringing, so it can be answered again.
+                    }
                 }
             } finally {
                 pending.finish()

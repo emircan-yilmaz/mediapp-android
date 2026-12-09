@@ -13,6 +13,8 @@
     <string name="save">Kaydet</string>
     <string name="ok">Tamam</string>
     <string name="cancel">Vazgeç</string>
+    <string name="failed">Yapılamadı. Bir daha dene.</string>
+    <string name="save_failed">Kaydedilemedi. Bir daha dene.</string>
 
     <string name="add_medication">İlaç ekle</string>
     <string name="edit_medication">İlacı düzenle</string>

@@ -1,5 +1,6 @@
 package app.mediapp.medications
 
+import android.database.SQLException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import app.mediapp.R
 import app.mediapp.reminders.ReminderPermissionCard
 import app.mediapp.scheduling.ScheduleRule
+import app.mediapp.ui.FailedDialog
 import app.mediapp.ui.FormIcon
 import app.mediapp.ui.theme.MediAppTheme
 import java.text.Collator
@@ -52,6 +54,7 @@ fun MedicationsScreen(dao: MedicationDao, snackbar: SnackbarHostState, onOpen: (
     val schedules by remember(dao) { dao.schedules() }.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
+    var failed by remember { mutableStateOf(false) }
     // null until the first query returns, so the empty message doesn't flash.
     val loaded = medications ?: return
     // Ask for reminder permissions only once there's a dose to remind.
@@ -65,19 +68,32 @@ fun MedicationsScreen(dao: MedicationDao, snackbar: SnackbarHostState, onOpen: (
         onOpen,
         onArchiveChange = { medication, archived ->
             scope.launch {
-                val saved = dao.setArchived(medication, archived)
-                // The card disappears, so offer an undo for a stray tap.
-                snackbar.currentSnackbarData?.dismiss()
-                val result = snackbar.showSnackbar(
-                    resources.getString(if (archived) R.string.archived_message else R.string.unarchived_message, medication.name),
-                    actionLabel = resources.getString(R.string.undo),
-                    duration = SnackbarDuration.Long,
-                )
-                if (result == SnackbarResult.ActionPerformed) dao.setArchived(saved, !archived)
+                try {
+                    val saved = dao.setArchived(medication, archived)
+                    // The card disappears, so offer an undo for a stray tap.
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(
+                        resources.getString(if (archived) R.string.archived_message else R.string.unarchived_message, medication.name),
+                        actionLabel = resources.getString(R.string.undo),
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) dao.setArchived(saved, !archived)
+                } catch (_: SQLException) {
+                    failed = true
+                }
             }
         },
-        onDelete = { scope.launch { dao.delete(it) } },
+        onDelete = {
+            scope.launch {
+                try {
+                    dao.delete(it)
+                } catch (_: SQLException) {
+                    failed = true
+                }
+            }
+        },
     )
+    if (failed) FailedDialog { failed = false }
 }
 
 @Composable

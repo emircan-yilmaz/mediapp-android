@@ -79,16 +79,20 @@ fun ring(app: MediApp, reminders: List<Reminder>) {
 }
 
 suspend fun answerAlarm(app: MediApp, answer: Answer, keys: Set<String>, source: DoseEventSource) {
-    endAlarm(app)
     when (answer) {
         Answer.Taken, Answer.Skipped -> {
+            // Recorded first, so a failed write leaves the alarm ringing for another try.
             recordAnswer(app, answer, keys, source)
+            endAlarm(app)
             // A late interval dose shifts the next ones, so reset the alarm.
             syncReminders(app)
         }
-        Answer.Snoozed -> snooze(app, keys)
+        Answer.Snoozed -> {
+            endAlarm(app)
+            snooze(app, keys)
+        }
         // Swiping only closes the alarm; the dose stays unmarked.
-        Answer.Dismissed -> Unit
+        Answer.Dismissed -> endAlarm(app)
     }
 }
 

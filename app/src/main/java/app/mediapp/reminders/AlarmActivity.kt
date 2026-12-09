@@ -1,5 +1,6 @@
 package app.mediapp.reminders
 
+import android.database.SQLException
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -24,6 +25,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -37,11 +42,13 @@ import app.mediapp.medications.MedicationForm
 import app.mediapp.medications.Schedule
 import app.mediapp.savedThemeMode
 import app.mediapp.scheduling.ScheduleRule
+import app.mediapp.ui.FailedDialog
 import app.mediapp.ui.theme.MediAppTheme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 class AlarmActivity : ComponentActivity() {
@@ -60,13 +67,23 @@ class AlarmActivity : ComponentActivity() {
         val themeMode = savedThemeMode(this)
         setContent {
             val reminders by unanswered.collectAsState()
+            var failed by remember { mutableStateOf(false) }
+            val scope = rememberCoroutineScope()
             // Answered here, from the notification or by a swipe.
             LaunchedEffect(reminders.isEmpty()) { if (reminders.isEmpty()) finish() }
             AppTheme(themeMode) {
                 AlarmScreen(reminders) { answer ->
                     val keys = reminders.map { it.dose.key }.toSet()
-                    app.scope.launch { answerAlarm(app, answer, keys, DoseEventSource.App) }
+                    scope.launch {
+                        try {
+                            // App scope, so the screen closing as the alarm ends doesn't cancel the work.
+                            app.scope.async { answerAlarm(app, answer, keys, DoseEventSource.App) }.await()
+                        } catch (_: SQLException) {
+                            failed = true
+                        }
+                    }
                 }
+                if (failed) FailedDialog { failed = false }
             }
         }
     }

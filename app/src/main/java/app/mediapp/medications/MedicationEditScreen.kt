@@ -1,5 +1,6 @@
 package app.mediapp.medications
 
+import android.database.SQLException
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,6 +61,7 @@ import app.mediapp.R
 import app.mediapp.doses.DoseEvent
 import app.mediapp.doses.DoseEventDao
 import app.mediapp.ui.ChoiceList
+import app.mediapp.ui.FailedDialog
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -114,6 +116,7 @@ fun MedicationEditScreen(
     }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
     val current = draft
     // Only rule or dose changes start a version, and only on a started plan whose start wasn't moved past today.
@@ -125,12 +128,17 @@ fun MedicationEditScreen(
     val errors = current?.errors(versioning = versioning, earliestChangeDate = earliestChangeDate).orEmpty()
 
     // A second tap while saving does nothing, so a double tap can't save twice.
-    fun finish(change: suspend () -> Unit) {
+    fun finish(@StringRes failure: Int, change: suspend () -> Unit) {
         if (busy) return
         busy = true
         scope.launch {
-            change()
-            onDone()
+            try {
+                change()
+                onDone()
+            } catch (_: SQLException) {
+                busy = false
+                failed = failure
+            }
         }
     }
 
@@ -146,8 +154,16 @@ fun MedicationEditScreen(
                         // Stays open; the note at the top shows it's archived.
                         MedicationMenu(
                             m,
-                            onArchiveChange = { on -> scope.launch { saved = dao.setArchived(m, on) } },
-                            onDelete = { finish { dao.delete(m) } },
+                            onArchiveChange = { on ->
+                                scope.launch {
+                                    try {
+                                        saved = dao.setArchived(m, on)
+                                    } catch (_: SQLException) {
+                                        failed = R.string.failed
+                                    }
+                                }
+                            },
+                            onDelete = { finish(R.string.failed) { dao.delete(m) } },
                         )
                     }
                 },
@@ -160,7 +176,7 @@ fun MedicationEditScreen(
                         showErrors = true
                         return@SaveBar
                     }
-                    finish {
+                    finish(R.string.save_failed) {
                         val medication = medicationId?.let { dao.medication(it) }
                         val (m, schedules) = current.toRows(profileId, medication, savedSchedule, Instant.now(), previous)
                         dao.upsert(m, schedules)
@@ -178,7 +194,7 @@ fun MedicationEditScreen(
             }
         }
     }
-
+    failed?.let { FailedDialog(it) { failed = null } }
 }
 
 @Composable

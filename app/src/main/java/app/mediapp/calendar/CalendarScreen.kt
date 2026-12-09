@@ -1,5 +1,6 @@
 package app.mediapp.calendar
 
+import android.database.SQLException
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -73,6 +74,7 @@ import app.mediapp.scheduling.AsNeededStatus
 import app.mediapp.scheduling.ScheduleRule
 import app.mediapp.ui.AsNeededCard
 import app.mediapp.ui.DoseRow
+import app.mediapp.ui.FailedDialog
 import app.mediapp.ui.theme.DoseTaken
 import app.mediapp.ui.theme.DoseTakenDark
 import app.mediapp.ui.theme.DoseUnmarked
@@ -126,14 +128,21 @@ fun CalendarScreen(profileId: String, medications: MedicationDao, events: DoseEv
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     var saving by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
 
     fun take(item: AsNeededMedication) {
         scope.launch {
             saving = item.schedule.id
             val at = Instant.now()
             now = at
-            events.insert(listOf(asNeededDose(newId(), profileId, item.medication.id, item.schedule.id, at)))
-            saving = null
+            try {
+                events.insert(listOf(asNeededDose(newId(), profileId, item.medication.id, item.schedule.id, at)))
+            } catch (_: SQLException) {
+                failed = true
+                return@launch
+            } finally {
+                saving = null
+            }
             snackbar.showSnackbar(resources.getString(R.string.as_needed_saved, item.medication.name))
         }
     }
@@ -158,6 +167,7 @@ fun CalendarScreen(profileId: String, medications: MedicationDao, events: DoseEv
         },
         onTake = { take(it) },
     )
+    if (failed) FailedDialog { failed = false }
 }
 
 @Composable
