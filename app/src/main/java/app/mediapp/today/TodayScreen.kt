@@ -3,6 +3,7 @@ package app.mediapp.today
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -283,7 +284,12 @@ private fun AnswerCard(dose: PlannedDose, onAnswer: (Answer) -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.taken), style = MaterialTheme.typography.titleMedium)
                 }
-                FilledTonalButton(onClick = { onAnswer(Answer.Skipped) }, modifier = Modifier.heightIn(min = 52.dp)) {
+                // Wider sides than the default 24 dp, so Atla is easier to hit and Aldım leaves it that much room.
+                FilledTonalButton(
+                    onClick = { onAnswer(Answer.Skipped) },
+                    modifier = Modifier.heightIn(min = 52.dp),
+                    contentPadding = PaddingValues(horizontal = 32.dp, vertical = 8.dp),
+                ) {
                     Text(stringResource(R.string.skip), style = MaterialTheme.typography.titleMedium)
                 }
             }

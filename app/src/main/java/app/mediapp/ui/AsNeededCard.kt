@@ -1,7 +1,6 @@
 package app.mediapp.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -99,13 +98,7 @@ private fun AsNeededInfo(item: AsNeededMedication, today: LocalDate, zone: ZoneI
 
 @Composable
 private fun TakeButton(saving: Boolean, onClick: () -> Unit) {
-    // Narrower than the default 24 dp sides, so the name keeps more room on small screens.
-    Button(
-        onClick = onClick,
-        enabled = !saving,
-        modifier = Modifier.heightIn(min = 52.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-    ) {
+    Button(onClick = onClick, enabled = !saving, modifier = Modifier.heightIn(min = 52.dp)) {
         Text(stringResource(R.string.taken), style = MaterialTheme.typography.titleMedium)
     }
 }
