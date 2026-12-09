@@ -38,9 +38,11 @@ import app.mediapp.reminders.ReminderPermissionCard
 import app.mediapp.scheduling.ScheduleRule
 import app.mediapp.ui.FormIcon
 import app.mediapp.ui.theme.MediAppTheme
+import java.text.Collator
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 @Composable
@@ -56,7 +58,8 @@ fun MedicationsScreen(dao: MedicationDao, snackbar: SnackbarHostState, onOpen: (
     val active = loaded.filter { it.archivedAt == null }.map { it.id }.toSet()
     if (schedules.any { it.medicationId in active && it.rule !is ScheduleRule.AsNeeded }) ReminderPermissionCard()
     MedicationList(
-        loaded,
+        // In Turkish alphabetical order, as a person expects: Ç after C, İ after I, lowercase among the rest.
+        loaded.sortedWith(compareBy(Collator.getInstance(Locale.forLanguageTag("tr"))) { it.name }),
         // shortcut: only the newest version is listed; older ones stay as history.
         schedules.groupBy { it.medicationId }.mapValues { (_, versions) -> versions.maxBy { it.startDate } },
         onOpen,

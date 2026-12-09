@@ -124,13 +124,13 @@
     <string name="start_date_hint">Önceki plan bu tarihten bir gün önce biter.</string>
     <string name="change_date">Bu tarihten itibaren</string>
     <string name="change_date_hint">Yeni plan bu tarihten sonraki dozlara uygulanır.</string>
-    <string name="recorded_dose_note">Bugün saat %1$s için kaydınız var. Yeni plan en erken yarından geçerli olabilir; bu kayıt korunur.</string>
+    <string name="recorded_dose_note">Bugün saat %1$s için kaydın var. Yeni plan en erken yarından geçerli olabilir; bu kayıt korunur.</string>
     <string name="end_date">Bitiş</string>
     <string name="no_end_date">Süresiz</string>
     <string name="clear_end_date">Bitiş tarihini kaldır</string>
 
     <string name="archive">Arşive kaldır</string>
-    <string name="archived_note">Bu ilaç arşivde: takvimde görünmez, kayıtları silinmez. Geri almak için üstteki arşiv ikonuna dokun.</string>
+    <string name="archived_note">Bu ilaç arşivde: takvimde görünmez, kayıtları silinmez. Geri almak için sağ üstteki üç noktaya dokun.</string>
     <string name="unarchive">Arşivden çıkar</string>
     <string name="delete_medication">İlacı sil</string>
     <string name="medication_options">%1$s için seçenekler</string>
