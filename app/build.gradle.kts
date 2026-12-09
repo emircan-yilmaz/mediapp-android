@@ -23,6 +23,13 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // The app shows itself in Turkish on any phone, so every install needs the Turkish resources.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
 }
 
 // Every schema version is kept as JSON; Room builds migrations from these when a table changes.

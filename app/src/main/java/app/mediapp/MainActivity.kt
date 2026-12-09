@@ -1,6 +1,7 @@
 package app.mediapp
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -48,6 +49,7 @@ import app.mediapp.today.TodayScreen
 import app.mediapp.ui.theme.MediAppTheme
 import app.mediapp.ui.theme.ThemeMode
 import app.mediapp.ui.theme.isDark
+import java.util.Locale
 import kotlinx.serialization.Serializable
 
 private const val THEME_KEY = "theme_mode"
@@ -58,6 +60,12 @@ private val LightScrim = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
 private val DarkScrim = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
 
 class MainActivity : ComponentActivity() {
+    // The app is Turkish only, so the date and time pickers are too, whatever the phone's language is.
+    override fun attachBaseContext(newBase: Context) {
+        val turkish = Configuration(newBase.resources.configuration).apply { setLocale(Locale.forLanguageTag("tr")) }
+        super.attachBaseContext(newBase.createConfigurationContext(turkish))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as MediApp
