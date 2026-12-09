@@ -250,7 +250,8 @@ private fun MonthHeader(month: YearMonth, onMonth: (Long) -> Unit) {
 
 @Composable
 private fun WeekdayHeader() {
-    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+    // Each day cell already reads its full date, so TalkBack skips the weekday letters.
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).clearAndSetSemantics {}) {
         DayOfWeek.entries.forEach {
             Text(
                 it.display(short = true),
