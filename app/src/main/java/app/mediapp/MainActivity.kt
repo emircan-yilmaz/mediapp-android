@@ -13,7 +13,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -40,6 +39,9 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import app.mediapp.appointments.AppointmentDao
+import app.mediapp.appointments.AppointmentEditScreen
+import app.mediapp.appointments.AppointmentsScreen
 import app.mediapp.calendar.CalendarScreen
 import app.mediapp.doses.DoseEventDao
 import app.mediapp.medications.MedicationDao
@@ -47,9 +49,11 @@ import app.mediapp.medications.MedicationEditScreen
 import app.mediapp.medications.MedicationsScreen
 import app.mediapp.profile.ProfileScreen
 import app.mediapp.today.TodayScreen
+import app.mediapp.ui.AddButton
 import app.mediapp.ui.theme.MediAppTheme
 import app.mediapp.ui.theme.ThemeMode
 import app.mediapp.ui.theme.isDark
+import java.time.LocalDate
 import java.util.Locale
 import kotlinx.serialization.Serializable
 
@@ -116,20 +120,45 @@ data object HomeRoute : NavKey
 @Serializable
 data class MedicationRoute(val id: String?) : NavKey
 
+@Serializable
+data object AppointmentsRoute : NavKey
+
+// null id adds a new appointment, on the date if there is one.
+@Serializable
+data class AppointmentRoute(val id: String?, val date: String? = null) : NavKey
+
 @Composable
 private fun Screens(app: MediApp, themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
     // Survives rotation and process death.
     val backStack = rememberNavBackStack(HomeRoute)
     val dao = app.database.medicationDao()
     val doseEvents = app.database.doseEventDao()
+    val appointments = app.database.appointmentDao()
     NavDisplay(
         backStack = backStack,
         entryProvider = entryProvider {
             entry<HomeRoute> {
-                Home(app.profileId, themeMode, onThemeModeChange, dao, doseEvents) { id -> backStack.add(MedicationRoute(id)) }
+                Home(
+                    app.profileId, themeMode, onThemeModeChange, dao, doseEvents, appointments,
+                    onOpenMedication = { id -> backStack.add(MedicationRoute(id)) },
+                    onAddAppointment = { date -> backStack.add(AppointmentRoute(id = null, date.toString())) },
+                    onOpenAppointment = { id -> backStack.add(AppointmentRoute(id)) },
+                    onAllAppointments = { backStack.add(AppointmentsRoute) },
+                )
             }
             entry<MedicationRoute> { route ->
                 MedicationEditScreen(dao, doseEvents, app.profileId, route.id) { backStack.removeLastOrNull() }
+            }
+            entry<AppointmentsRoute> {
+                AppointmentsScreen(
+                    appointments,
+                    onBack = { backStack.removeLastOrNull() },
+                    onAdd = { backStack.add(AppointmentRoute(id = null)) },
+                    onOpen = { id -> backStack.add(AppointmentRoute(id)) },
+                )
+            }
+            entry<AppointmentRoute> { route ->
+                AppointmentEditScreen(appointments, app.profileId, route.id, route.date?.let(LocalDate::parse)) { backStack.removeLastOrNull() }
             }
         },
     )
@@ -143,9 +172,15 @@ private fun Home(
     onThemeModeChange: (ThemeMode) -> Unit,
     dao: MedicationDao,
     doseEvents: DoseEventDao,
+    appointments: AppointmentDao,
     onOpenMedication: (String?) -> Unit,
+    onAddAppointment: (LocalDate) -> Unit,
+    onOpenAppointment: (String) -> Unit,
+    onAllAppointments: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
+    // The calendar's picked day, here so the add button can use it; null means today.
+    var calendarDay by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     // Keeps each tab's month, open archive and scroll while another tab is shown.
     val tabStates = rememberSaveableStateHolder()
     val snackbar = remember { SnackbarHostState() }
@@ -165,12 +200,10 @@ private fun Home(
             }
         },
         floatingActionButton = {
-            if (tab == Tab.Medications) {
-                ExtendedFloatingActionButton(
-                    onClick = { onOpenMedication(null) },
-                    icon = { Icon(painterResource(R.drawable.ic_plus_bold), contentDescription = null) },
-                    text = { Text(stringResource(R.string.add_medication)) },
-                )
+            when (tab) {
+                Tab.Calendar -> AddButton(R.string.add_appointment) { onAddAppointment(calendarDay ?: LocalDate.now()) }
+                Tab.Medications -> AddButton(R.string.add_medication) { onOpenMedication(null) }
+                Tab.Today, Tab.Profile -> {}
             }
         },
     ) { padding ->
@@ -179,8 +212,11 @@ private fun Home(
             if (tab != Tab.Today) Text(stringResource(tab.label), style = MaterialTheme.typography.headlineMedium)
             tabStates.SaveableStateProvider(tab.name) {
                 when (tab) {
-                    Tab.Today -> TodayScreen(dao, doseEvents, snackbar)
-                    Tab.Calendar -> CalendarScreen(profileId, dao, doseEvents, snackbar)
+                    Tab.Today -> TodayScreen(dao, doseEvents, appointments, snackbar, onOpenAppointment, onAllAppointments)
+                    Tab.Calendar -> CalendarScreen(
+                        profileId, dao, doseEvents, appointments, snackbar, calendarDay,
+                        onSelect = { calendarDay = it }, onOpenAppointment,
+                    )
                     Tab.Profile -> Column(Modifier.padding(top = 24.dp)) { ProfileScreen(themeMode, onThemeModeChange) }
                     Tab.Medications -> MedicationsScreen(dao, snackbar, onOpenMedication)
                 }

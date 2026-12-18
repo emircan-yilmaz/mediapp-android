@@ -1,6 +1,7 @@
 package app.mediapp.today
 
 import android.database.SQLException
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +24,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,6 +51,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.mediapp.MediApp
 import app.mediapp.R
+import app.mediapp.appointments.Appointment
+import app.mediapp.appointments.AppointmentCard
+import app.mediapp.appointments.AppointmentDao
+import app.mediapp.appointments.appointmentTime
+import app.mediapp.appointments.nearest
 import app.mediapp.data.newId
 import app.mediapp.doses.AsNeededMedication
 import app.mediapp.doses.DoseEventDao
@@ -90,11 +98,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun TodayScreen(medications: MedicationDao, events: DoseEventDao, snackbar: SnackbarHostState) {
+fun TodayScreen(
+    medications: MedicationDao,
+    events: DoseEventDao,
+    appointments: AppointmentDao,
+    snackbar: SnackbarHostState,
+    onOpenAppointment: (String) -> Unit,
+    onAllAppointments: () -> Unit,
+) {
     // Without remember, every recomposition would start a new query.
     val medicationList by remember(medications) { medications.medications() }.collectAsState(initial = null)
     val schedules by remember(medications) { medications.schedules() }.collectAsState(initial = null)
     val doseEvents by remember(events) { events.all() }.collectAsState(initial = null)
+    val appointmentList by remember(appointments) { appointments.all() }.collectAsState(initial = null)
     // Statuses also change with the clock; 30 s is close enough.
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) {
@@ -121,14 +137,16 @@ fun TodayScreen(medications: MedicationDao, events: DoseEventDao, snackbar: Snac
     val today = now.atZone(zone).toLocalDate()
 
     TodayHeader(today)
-    // Wait for all three, or doses would briefly show as unmarked.
+    // Wait for all of them, or doses would briefly show as unmarked.
     val loadedMedications = medicationList ?: return
     val loadedSchedules = schedules ?: return
     val loadedEvents = doseEvents ?: return
+    val loadedAppointments = appointmentList ?: return
     TodayList(
         dosesOn(today, loadedMedications, loadedSchedules, loadedEvents, now, zone),
         asNeededMedications(today, loadedMedications, loadedSchedules, loadedEvents, now),
         nextDoses(today, loadedMedications, loadedSchedules, loadedEvents, now, zone),
+        loadedAppointments.nearest(today, zone),
         today,
         zone,
         selected,
@@ -176,6 +194,8 @@ fun TodayScreen(medications: MedicationDao, events: DoseEventDao, snackbar: Snac
                 snackbar.showSnackbar(text)
             }
         },
+        onOpenAppointment,
+        onAllAppointments,
     )
     if (failed) FailedDialog { failed = false }
 }
@@ -195,6 +215,7 @@ private fun TodayList(
     doses: List<PlannedDose>,
     asNeeded: List<AsNeededMedication>,
     next: List<PlannedDose>,
+    appointments: List<Appointment>,
     today: LocalDate,
     zone: ZoneId,
     selected: String?,
@@ -204,6 +225,8 @@ private fun TodayList(
     onSelect: (PlannedDose) -> Unit,
     onAnswer: (PlannedDose, Answer) -> Unit,
     onTake: (AsNeededMedication) -> Unit,
+    onOpenAppointment: (String) -> Unit,
+    onAllAppointments: () -> Unit,
 ) {
     val asking = answeringDose(doses, selected)
     Column(
@@ -224,12 +247,7 @@ private fun TodayList(
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    stringResource(R.string.today_doses),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                SectionTitle(R.string.today_doses)
                 Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column {
                         doses.forEachIndexed { i, planned ->
@@ -254,7 +272,27 @@ private fun TodayList(
                 next.forEach { NextDoseCard(it, today) }
             }
         }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionTitle(R.string.appointments)
+            if (appointments.isEmpty()) Text(stringResource(R.string.no_upcoming_appointments), style = MaterialTheme.typography.bodyLarge)
+            appointments.forEach {
+                AppointmentCard(it, appointmentTime(it.startsAt.atZone(zone), today)) { onOpenAppointment(it.id) }
+            }
+            OutlinedButton(onClick = onAllAppointments, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Text(stringResource(R.string.all_appointments))
+            }
+        }
     }
+}
+
+@Composable
+private fun SectionTitle(@StringRes text: Int) {
+    Text(
+        stringResource(text),
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -373,6 +411,12 @@ private fun TodayPreview() {
                         ),
                     ),
                     listOf(dose(medication("B12 iğnesi", null), LocalTime.of(10, 30), DoseStatus.Upcoming, date = today.plusDays(1))),
+                    listOf(
+                        Appointment(
+                            id = "a", profileId = "p", title = "Göz kontrolü", location = "Şehir Hastanesi",
+                            startsAt = today.plusDays(1).atTime(14, 30).atZone(zone).toInstant(), createdAt = now, updatedAt = now,
+                        ),
+                    ),
                     today,
                     zone,
                     selected = null,
@@ -382,6 +426,8 @@ private fun TodayPreview() {
                     onSelect = {},
                     onAnswer = { _, _ -> },
                     onTake = {},
+                    onOpenAppointment = {},
+                    onAllAppointments = {},
                 )
             }
         }

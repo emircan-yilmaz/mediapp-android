@@ -4,6 +4,10 @@ import android.app.Application
 import android.database.SQLException
 import androidx.room3.Room
 import androidx.room3.useReaderConnection
+import app.mediapp.appointments.Appointment
+import app.mediapp.appointments.AppointmentReminder
+import app.mediapp.appointments.ReminderKind
+import app.mediapp.appointments.delete
 import app.mediapp.doses.DoseAction
 import app.mediapp.doses.DoseEvent
 import app.mediapp.doses.DoseEventSource
@@ -15,6 +19,7 @@ import app.mediapp.scheduling.ScheduleRule
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -35,6 +40,7 @@ class AppDatabaseTest {
     private val database = Room.inMemoryDatabaseBuilder<AppDatabase>(RuntimeEnvironment.getApplication()).build()
     private val medications = database.medicationDao()
     private val doseEvents = database.doseEventDao()
+    private val appointments = database.appointmentDao()
 
     @After
     fun close() = database.close()
@@ -96,6 +102,50 @@ class AppDatabaseTest {
         assertEquals(listOf(event), doseEvents.forMedication(medication.id))
         // Renaming one of these would break saved rows.
         assertEquals(listOf("Taken", "App"), row("SELECT action, source FROM dose_events"))
+    }
+
+    @Test
+    fun `appointments are listed by start, and deleting one only marks it`() = runBlocking {
+        val later = Appointment(
+            id = newId(), profileId = newId(), title = "Göz kontrolü", location = "Şehir Hastanesi", notes = "Gözlüğü götür",
+            startsAt = now.plusSeconds(86_400), createdAt = now, updatedAt = now,
+            reminders = listOf(AppointmentReminder(120, ReminderKind.Alarm), AppointmentReminder(1440, ReminderKind.Notification)),
+        )
+        val sooner = later.copy(id = newId(), seriesId = later.id, startsAt = now)
+        appointments.upsert(listOf(later, sooner))
+        assertEquals(listOf(sooner, later), appointments.all().first())
+        // Saved rows keep this form, like a schedule's rule.
+        assertEquals(
+            listOf("""[{"minutesBefore":120,"kind":"alarm"},{"minutesBefore":1440,"kind":"notification"}]"""),
+            row("SELECT reminders FROM appointments"),
+        )
+
+        appointments.delete(sooner)
+
+        assertEquals(listOf(later), appointments.all().first())
+        assertNull(appointments.appointment(sooner.id))
+        val (deletedAt, updatedAt) = row("SELECT deletedAt, updatedAt FROM appointments WHERE id = '${sooner.id}'")
+        assertNotNull(deletedAt)
+        assertEquals(deletedAt, updatedAt)
+    }
+
+    @Test
+    fun `deleting a repeated appointment with the later ones keeps the earlier ones and other series`() = runBlocking {
+        val first = Appointment(
+            id = "1", profileId = "p", seriesId = "1", title = "Alerji aşısı", startsAt = now, createdAt = now, updatedAt = now,
+        )
+        val second = first.copy(id = "2", startsAt = now.plusSeconds(86_400))
+        val third = first.copy(id = "3", startsAt = now.plusSeconds(2 * 86_400))
+        val other = first.copy(id = "4", seriesId = "4", startsAt = now.plusSeconds(3 * 86_400))
+        appointments.upsert(listOf(first, second, third, other))
+
+        appointments.deleteSeriesFrom("1", second.startsAt, now.plusSeconds(60))
+
+        assertEquals(listOf(first, other), appointments.all().first())
+        assertEquals(
+            List(2) { now.plusSeconds(60).toEpochMilli().toString() },
+            row("SELECT deletedAt, updatedAt FROM appointments WHERE id = '3'"),
+        )
     }
 
     @Test

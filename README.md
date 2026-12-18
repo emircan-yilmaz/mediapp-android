@@ -11,12 +11,13 @@ Early, but the medication flow works on the phone:
 - Medications: list, add and edit forms, archiving and deletion, with five schedule kinds
 - The schedule rule model, in the same JSON form as the API and the shared fixtures
 - The schedule engine in Kotlin, checked against those fixtures
-- Reminders: one alarm for the next dose, a full screen alarm over the lock screen, snooze, a notification fallback, and the alarm is set again after a reboot or a clock change
+- Reminders: one alarm for the next dose or appointment, a full screen alarm over the lock screen, snooze, a notification fallback, and the alarm is set again after a reboot or a clock change
 - Samsung battery guidance, since sleeping apps can delay an alarm
 - Dose answers: Taken and Skip are stored as events, and the Today tab lists today's planned doses with their state
 - Schedule versions: changing the time or dose ends the current schedule before the chosen day and starts a new one on it. The change starts today unless a dose was already answered today, then the earliest day is tomorrow. A saved schedule's start can move as long as no answered dose changes plan; in a version, the plan before it ends a day earlier. Past doses keep the plan they were taken under
 - The calendar: a month view with a mark for each day, the chosen day's planned and off-plan doses, and as-needed medications with their next allowed time
-- A local database for medications, schedules and dose events
+- Appointments: single or as a series, on the calendar and in a list of their own, with the nearest one on the Today tab. Each can have an alarm, a notification or both, set to come a chosen time before it
+- A local database for medications, schedules, dose events and appointments
 - The theme: warm beige with a dusty rose accent, in light and dark, with a setting to follow the phone or pick one
 
 Backend sync comes next.
@@ -46,7 +47,7 @@ Medication data is health data, so none of it goes to Google Drive backups. Movi
 
 | Path | What's in it |
 | --- | --- |
-| `app/src/main/java/app/mediapp/` | The app, by feature (`medications`, `profile`, `scheduling`, ...) |
+| `app/src/main/java/app/mediapp/` | The app, by feature (`medications`, `appointments`, `scheduling`, ...) |
 | `app/src/main/java/app/mediapp/ui/theme/` | Colors, type and the theme |
 | `app/src/test/` | Unit tests |
 | `app/schemas/` | The Room schema for each database version |

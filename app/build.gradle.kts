@@ -24,6 +24,10 @@ android {
         compose = true
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     // The app is always Turkish, so every install needs the Turkish resources.
     bundle {
         language {

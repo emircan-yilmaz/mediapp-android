@@ -52,6 +52,7 @@
     <string name="calendar_extra_dose_taken">Plan dışında alındı</string>
     <string name="calendar_today">bugün</string>
     <string name="calendar_extra_dose_mark">plan dışında doz alındı</string>
+    <string name="calendar_appointment_mark">randevu var</string>
     <string name="as_needed_title">Gerektiğinde alınan ilaçlar</string>
     <string name="as_needed_never">henüz alınmadı</string>
     <string name="as_needed_last">son doz %1$s</string>
@@ -64,6 +65,51 @@
     <string name="as_needed_early_text">%1$s için en erken %2$s. Yine de aldıysan kaydedebilirsin.</string>
     <string name="as_needed_take_anyway">Yine de aldım</string>
     <string name="as_needed_saved">%1$s alındı olarak kaydedildi.</string>
+
+    <string name="appointments">Randevular</string>
+    <string name="all_appointments">Tüm randevular</string>
+    <string name="no_upcoming_appointments">Yaklaşan randevun yok.</string>
+    <string name="show_past_appointments">Geçmiş randevular (%1$d)</string>
+    <string name="hide_past_appointments">Geçmiş randevuları gizle</string>
+    <string name="add_appointment">Randevu ekle</string>
+    <string name="edit_appointment">Randevuyu düzenle</string>
+    <string name="section_appointment">Randevu</string>
+    <string name="appointment_title">Ne randevusu?</string>
+    <string name="appointment_title_example">Örneğin göz kontrolü</string>
+    <string name="appointment_location">Yer (isteğe bağlı)</string>
+    <string name="appointment_location_example">Örneğin Şehir Hastanesi, 2. kat</string>
+    <string name="appointment_notes">Not (isteğe bağlı)</string>
+    <string name="appointment_notes_example">Örneğin aç karnına git</string>
+    <string name="section_appointment_time">Ne zaman?</string>
+    <string name="appointment_date">Gün</string>
+    <string name="appointment_time">Saat</string>
+    <string name="pick">Seç</string>
+    <string name="appointment_repeats">Düzenli tekrarlanıyor</string>
+    <string name="appointment_repeats_hint">Aşı ya da fizik tedavi gibi. Her biri ayrı randevu olarak eklenir.</string>
+    <string name="appointment_every_days_hint">Haftada bir için 7, dört haftada bir için 28 yaz.</string>
+    <string name="appointment_count">Toplam kaç randevu?</string>
+    <string name="appointment_last">Son randevu: %1$s</string>
+    <string name="section_reminder">Hatırlatma</string>
+    <string name="reminder_alarm">Alarm</string>
+    <string name="reminder_notification">Bildirim</string>
+    <string name="reminder_hint">Alarm, telefon sessizde olsa da çalar. Bildirim, mesaj gibi bir kez gelir.</string>
+    <string name="reminder_none">Yok</string>
+    <string name="minutes_before" tools:ignore="PluralsCandidate">%1$d dakika önce</string>
+    <string name="hours_before" tools:ignore="PluralsCandidate">%1$d saat önce</string>
+    <string name="days_before" tools:ignore="PluralsCandidate">%1$d gün önce</string>
+    <string name="pick_alarm">Alarm ne kadar önce çalsın?</string>
+    <string name="pick_notification">Bildirim ne kadar önce gelsin?</string>
+    <string name="reminder_passed">Bu saat geçti, artık haber vermez. Daha kısa bir süre seçebilirsin.</string>
+    <string name="series_note">Bu, tekrarlanan randevulardan biri. Değişiklik yalnızca buna uygulanır, diğerleri aynı kalır.</string>
+    <string name="delete_appointment">Randevuyu sil</string>
+    <string name="delete_appointment_text">Randevu listeden ve takvimden kaldırılır.</string>
+    <string name="delete_only_this">Yalnızca bunu sil</string>
+    <string name="delete_this_and_later">Bunu ve sonrakileri sil</string>
+    <string name="error_appointment_title">Ne randevusu olduğunu yaz.</string>
+    <string name="error_appointment_date">Günü seç.</string>
+    <string name="error_appointment_time">Saati seç.</string>
+    <string name="error_appointment_every_days">1 ile 365 arasında bir sayı yaz.</string>
+    <string name="error_appointment_count">2 ile 100 arasında bir sayı yaz.</string>
 
     <string name="section_medication">İlaç</string>
     <string name="medication_name">Adı</string>
@@ -148,20 +194,23 @@
     <string name="show_archive">Arşivdeki ilaçlar (%1$d)</string>
     <string name="hide_archive">Arşivi gizle</string>
 
-    <string name="reminder_channel">İlaç saatleri</string>
-    <string name="reminder_channel_description">Alarm ekranı açılamadığında ilaç saatini bildirimle çalar.</string>
-    <string name="alarm_channel">İlaç alarmı</string>
-    <string name="alarm_channel_description">İlaç saati gelince ekranı açar ve bir düğmeye basılana kadar çalar.</string>
+    <string name="reminder_channel">Alarm sesi</string>
+    <string name="reminder_channel_description">Alarm sesini ve titreşimini çalar.</string>
+    <string name="alarm_channel">Alarm bildirimi</string>
+    <string name="alarm_channel_description">Alarm sustuktan sonra düğmeleriyle bekler; ses çıkarmaz.</string>
+    <string name="appointment_channel">Randevu bildirimleri</string>
+    <string name="appointment_channel_description">Randevudan önce, seçtiğin zamanda bir kez haber verir.</string>
     <string name="alarm_title">İlaç saati geldi</string>
+    <string name="appointment_alarm_title">Randevun var</string>
     <string name="taken">Aldım</string>
     <string name="snooze" tools:ignore="PluralsCandidate">%1$d dakika ertele</string>
     <string name="skip">Atla</string>
     <string name="notifications_off_title">Hatırlatmalar kapalı</string>
-    <string name="notifications_off_text">İlaç saati gelince haber verebilmek için bildirimlere izin ver.</string>
+    <string name="notifications_off_text">Vakti gelince haber verebilmek için bildirimlere izin ver.</string>
     <string name="exact_alarms_off_title">Hatırlatmalar gecikebilir</string>
     <string name="exact_alarms_off_text">Tam saatinde gelmeleri için açılan ekranda izni aç.</string>
     <string name="full_screen_off_title">Alarm ekranı kapalı</string>
-    <string name="full_screen_off_text">İlaç saati gelince alarmı kilit ekranında da görebilmen için açılan ekranda izni aç.</string>
+    <string name="full_screen_off_text">Vakti gelince alarmı kilit ekranında da görebilmen için açılan ekranda izni aç.</string>
     <string name="battery_off_title">Pil tasarrufu</string>
     <string name="battery_off_text">Samsung\'da uyuyan uygulamalar alarmı geciktirebilir. Açılan ekranda Pil\'e dokun, Kısıtlanmamış\'ı seç.</string>
     <string name="open_settings">Ayarları aç</string>

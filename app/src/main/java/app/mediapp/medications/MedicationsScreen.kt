@@ -59,7 +59,7 @@ fun MedicationsScreen(dao: MedicationDao, snackbar: SnackbarHostState, onOpen: (
     val loaded = medications ?: return
     // Ask for reminder permissions only once there's a dose to remind.
     val active = loaded.filter { it.archivedAt == null }.map { it.id }.toSet()
-    if (schedules.any { it.medicationId in active && it.rule !is ScheduleRule.AsNeeded }) ReminderPermissionCard()
+    if (schedules.any { it.medicationId in active && it.rule !is ScheduleRule.AsNeeded }) ReminderPermissionCard(Modifier.padding(top = 16.dp))
     MedicationList(
         // Turkish collation, so Ç, İ and lowercase names don't sort after Z.
         loaded.sortedWith(compareBy(Collator.getInstance(Locale.forLanguageTag("tr"))) { it.name }),

@@ -4,7 +4,6 @@ import android.database.SQLException
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -51,6 +50,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.mediapp.R
+import app.mediapp.appointments.Appointment
+import app.mediapp.appointments.AppointmentCard
+import app.mediapp.appointments.AppointmentDao
+import app.mediapp.appointments.dayIn
 import app.mediapp.data.newId
 import app.mediapp.doses.AsNeededMedication
 import app.mediapp.doses.DayMark
@@ -69,6 +72,7 @@ import app.mediapp.medications.MedicationForm
 import app.mediapp.medications.Schedule
 import app.mediapp.medications.display
 import app.mediapp.reminders.Dose
+import app.mediapp.reminders.ReminderPermissionCard
 import app.mediapp.reminders.key
 import app.mediapp.scheduling.AsNeededStatus
 import app.mediapp.scheduling.ScheduleRule
@@ -91,11 +95,21 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun CalendarScreen(profileId: String, medications: MedicationDao, events: DoseEventDao, snackbar: SnackbarHostState) {
+fun CalendarScreen(
+    profileId: String,
+    medications: MedicationDao,
+    events: DoseEventDao,
+    appointments: AppointmentDao,
+    snackbar: SnackbarHostState,
+    selectedDay: LocalDate?,
+    onSelect: (LocalDate) -> Unit,
+    onOpenAppointment: (String) -> Unit,
+) {
     // Without remember, every recomposition would start a new query.
     val medicationList by remember(medications) { medications.medications() }.collectAsState(initial = null)
     val schedules by remember(medications) { medications.schedules() }.collectAsState(initial = null)
     val doseEvents by remember(events) { events.all() }.collectAsState(initial = null)
+    val appointmentList by remember(appointments) { appointments.all() }.collectAsState(initial = null)
     // Statuses also change with the clock; 30 s is close enough.
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) {
@@ -104,17 +118,17 @@ fun CalendarScreen(profileId: String, medications: MedicationDao, events: DoseEv
             now = Instant.now()
         }
     }
-    // Wait for all three, or doses would briefly show as unmarked.
+    // Wait for all of them, or doses would briefly show as unmarked.
     val loadedMedications = medicationList ?: return
     val loadedSchedules = schedules ?: return
     val loadedEvents = doseEvents ?: return
+    val loadedAppointments = appointmentList ?: return
 
     val zone = ZoneId.systemDefault()
     val today = now.atZone(zone).toLocalDate()
     var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
-    var selectedText by rememberSaveable { mutableStateOf(today.toString()) }
     val month = YearMonth.parse(monthText)
-    val selected = LocalDate.parse(selectedText)
+    val selected = selectedDay ?: today
 
     // Whole weeks, starting on Monday.
     val gridStart = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -147,25 +161,30 @@ fun CalendarScreen(profileId: String, medications: MedicationDao, events: DoseEv
         }
     }
 
+    // Ask for reminder permissions only once there's one to come.
+    val reminderKinds = loadedAppointments.filter { it.startsAt > now }.flatMap { it.reminders }.map { it.kind }.toSet()
+    if (reminderKinds.isNotEmpty()) ReminderPermissionCard(Modifier.padding(top = 16.dp), reminderKinds)
     CalendarList(
         month = month,
         selected = selected,
         today = today,
         dosesByDay = dosesByDay,
         extrasByDay = extrasByDay,
+        appointmentsByDay = loadedAppointments.groupBy { it.dayIn(zone) },
         asNeeded = asNeeded,
         zone = zone,
         saving = saving,
         onMonth = { delta ->
             val next = month.plusMonths(delta)
             monthText = next.toString()
-            selectedText = (if (YearMonth.from(today) == next) today else next.atDay(1)).toString()
+            onSelect(if (YearMonth.from(today) == next) today else next.atDay(1))
         },
         onSelect = { date ->
-            selectedText = date.toString()
+            onSelect(date)
             monthText = YearMonth.from(date).toString()
         },
         onTake = { take(it) },
+        onOpenAppointment = onOpenAppointment,
     )
     if (failed) FailedDialog { failed = false }
 }
@@ -177,19 +196,22 @@ private fun CalendarList(
     today: LocalDate,
     dosesByDay: Map<LocalDate, List<PlannedDose>>,
     extrasByDay: Map<LocalDate, List<ExtraDose>>,
+    appointmentsByDay: Map<LocalDate, List<Appointment>>,
     asNeeded: List<AsNeededMedication>,
     zone: ZoneId,
     saving: String?,
     onMonth: (Long) -> Unit,
     onSelect: (LocalDate) -> Unit,
     onTake: (AsNeededMedication) -> Unit,
+    onOpenAppointment: (String) -> Unit,
 ) {
     val doses = dosesByDay[selected].orEmpty()
     val extras = extrasByDay[selected].orEmpty()
     val gridStart = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+        // Keeps the last row clear of the add button.
+        contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { MonthHeader(month, onMonth) }
@@ -205,6 +227,7 @@ private fun CalendarList(
                         isSelected = date == selected,
                         mark = dayMark(dosesByDay[date].orEmpty()),
                         hasExtra = extrasByDay[date].orEmpty().isNotEmpty(),
+                        hasAppointment = date in appointmentsByDay,
                         onClick = { onSelect(date) },
                         modifier = Modifier.weight(1f),
                     )
@@ -212,6 +235,10 @@ private fun CalendarList(
             }
         }
         item { DayHeader(selected, doses, today) }
+        // Above the doses, so a marked day shows it without scrolling.
+        items(appointmentsByDay[selected].orEmpty(), key = { it.id }) {
+            AppointmentCard(it, it.startsAt.atZone(zone).toLocalTime().display()) { onOpenAppointment(it.id) }
+        }
         if (doses.isEmpty() && extras.isEmpty()) {
             item {
                 Text(
@@ -278,6 +305,7 @@ private fun DayCell(
     isSelected: Boolean,
     mark: DayMark,
     hasExtra: Boolean,
+    hasAppointment: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -295,6 +323,7 @@ private fun DayCell(
         stringResource(R.string.calendar_today).takeIf { isToday },
         markLabel?.let { stringResource(it) },
         stringResource(R.string.calendar_extra_dose_mark).takeIf { hasExtra },
+        stringResource(R.string.calendar_appointment_mark).takeIf { hasAppointment },
     ).joinToString(", ")
     Surface(
         onClick = onClick,
@@ -324,7 +353,7 @@ private fun DayCell(
                 fontWeight = if (isToday) FontWeight.SemiBold else null,
             )
             // Space kept even without a mark so the numbers line up.
-            Box(Modifier.height(18.dp), contentAlignment = Alignment.Center) {
+            Row(Modifier.height(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 val color = when (mark) {
                     DayMark.Taken -> if (dark) DoseTakenDark else DoseTaken
                     DayMark.Unmarked -> if (dark) DoseUnmarkedDark else DoseUnmarked
@@ -343,6 +372,14 @@ private fun DayCell(
                         painterResource(R.drawable.ic_pill_fill),
                         contentDescription = null,
                         tint = color,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                if (hasAppointment) {
+                    Icon(
+                        painterResource(R.drawable.ic_calendar_fill),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -447,6 +484,14 @@ private fun CalendarListPreview() {
                     ),
                 ),
                 extrasByDay = mapOf(date to listOf(ExtraDose(parol, asNeededDose("e", "p", parol.id, asNeededSchedule.id, now)))),
+                appointmentsByDay = mapOf(
+                    date to listOf(
+                        Appointment(
+                            id = "a", profileId = "p", title = "Göz kontrolü", location = "Şehir Hastanesi",
+                            startsAt = date.atTime(14, 30).atZone(zone).toInstant(), createdAt = now, updatedAt = now,
+                        ),
+                    ),
+                ),
                 asNeeded = listOf(
                     AsNeededMedication(
                         parol,
@@ -460,6 +505,7 @@ private fun CalendarListPreview() {
                 onMonth = { _ -> },
                 onSelect = { _ -> },
                 onTake = { _ -> },
+                onOpenAppointment = { _ -> },
             )
         }
     }

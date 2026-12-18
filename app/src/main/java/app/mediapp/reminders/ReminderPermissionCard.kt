@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.mediapp.R
+import app.mediapp.appointments.ReminderKind
 
 private enum class Missing(
     @StringRes val title: Int,
@@ -51,14 +52,20 @@ private enum class Missing(
     Battery(R.string.battery_off_title, R.string.battery_off_text, R.string.open_settings),
 }
 
-private fun missing(context: Context): Missing? {
+private val ReminderKind.channels get() = when (this) {
+    ReminderKind.Alarm -> listOf(AlarmChannel, ReminderChannel)
+    ReminderKind.Notification -> listOf(AppointmentChannel)
+}
+
+private fun missing(context: Context, kinds: Set<ReminderKind>): Missing? {
     val notifications = context.getSystemService(NotificationManager::class.java)
     return when {
         // A single channel can be turned off too (long press on a notification).
-        !notifications.areNotificationsEnabled() ||
-            notifications.notificationChannels.any { it.importance == NotificationManager.IMPORTANCE_NONE } -> Missing.Notifications
+        !notifications.areNotificationsEnabled() || kinds.flatMap { it.channels }.any {
+            notifications.getNotificationChannel(it)?.importance == NotificationManager.IMPORTANCE_NONE
+        } -> Missing.Notifications
         Build.VERSION.SDK_INT >= 31 && !context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms() -> Missing.ExactAlarms
-        Build.VERSION.SDK_INT >= 34 && !notifications.canUseFullScreenIntent() -> Missing.FullScreen
+        Build.VERSION.SDK_INT >= 34 && ReminderKind.Alarm in kinds && !notifications.canUseFullScreenIntent() -> Missing.FullScreen
         // Samsung puts unused apps to sleep, which delays their alarms. Other phones don't need this step.
         Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
             !context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName) -> Missing.Battery
@@ -66,8 +73,8 @@ private fun missing(context: Context): Missing? {
     }
 }
 
-// Notifications are enough to be reminded; the rest only affects timing and the alarm screen.
-fun remindersOn(context: Context) = missing(context) != Missing.Notifications
+// For doses. Notifications are enough to be reminded; the rest only affects timing and the alarm screen.
+fun remindersOn(context: Context) = missing(context, setOf(ReminderKind.Alarm)) != Missing.Notifications
 
 // missing() only returns pages the running Android version has.
 @SuppressLint("InlinedApi")
@@ -83,12 +90,12 @@ private fun Missing.settings(context: Context): Intent {
 
 // Shown while something is missing; rechecked on resume since any of it can change in settings.
 @Composable
-fun ReminderPermissionCard() {
+fun ReminderPermissionCard(modifier: Modifier = Modifier, kinds: Set<ReminderKind> = setOf(ReminderKind.Alarm)) {
     val context = LocalContext.current
     val activity = LocalActivity.current
-    var missing by remember { mutableStateOf(missing(context)) }
-    LifecycleResumeEffect(Unit) {
-        missing = missing(context)
+    var missing by remember(kinds) { mutableStateOf(missing(context, kinds)) }
+    LifecycleResumeEffect(kinds) {
+        missing = missing(context, kinds)
         onPauseOrDispose {}
     }
     // One tap walks through every missing page. One left unchanged ends the walk, or it would keep reopening.
@@ -100,18 +107,18 @@ fun ReminderPermissionCard() {
     }
     // Settings pages return no result. Battery waits for its own tap so the card can explain it first.
     openSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        missing(context)?.takeIf { it != opened && it != Missing.Battery }?.let(::open)
+        missing(context, kinds)?.takeIf { it != opened && it != Missing.Battery }?.let(::open)
     }
     val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         when {
             // Battery waits for its own tap, see above.
-            granted -> missing(context)?.takeIf { it != Missing.Battery }?.let(::open)
+            granted -> missing(context, kinds)?.takeIf { it != Missing.Battery }?.let(::open)
             // After two refusals Android stops asking, so fall back to the settings page.
             activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == false -> open(Missing.Notifications)
         }
     }
     val page = missing ?: return
-    PermissionCard(page.title, page.text, page.action) {
+    PermissionCard(page.title, page.text, page.action, modifier) {
         val notAsked = Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         // Granted but off: turned off in settings, where only the user can turn it back on.
@@ -120,8 +127,8 @@ fun ReminderPermissionCard() {
 }
 
 @Composable
-private fun PermissionCard(@StringRes title: Int, @StringRes text: Int, @StringRes action: Int, onAllow: () -> Unit) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.padding(top = 16.dp)) {
+private fun PermissionCard(@StringRes title: Int, @StringRes text: Int, @StringRes action: Int, modifier: Modifier, onAllow: () -> Unit) {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = modifier) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(text), style = MaterialTheme.typography.bodyMedium)

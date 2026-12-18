@@ -27,9 +27,11 @@ class MediApp : Application() {
     override fun onCreate() {
         super.onCreate()
         createReminderChannels(this)
-        // Emits at start and on every medication change, wherever it's made.
+        // Emits at start and on every medication or appointment change, wherever it's made.
         val dao = database.medicationDao()
-        scope.launch { combine(dao.medications(), dao.schedules()) { _, _ -> }.collect { syncReminders(this@MediApp) } }
+        scope.launch {
+            combine(dao.medications(), dao.schedules(), database.appointmentDao().all()) { _, _, _ -> }.collect { syncReminders(this@MediApp) }
+        }
     }
 }
 
