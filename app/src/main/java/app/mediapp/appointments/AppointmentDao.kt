@@ -6,6 +6,7 @@ import androidx.room3.Transaction
 import androidx.room3.Upsert
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 
 @Dao
 interface AppointmentDao {
@@ -15,6 +16,24 @@ interface AppointmentDao {
 
     @Query("SELECT * FROM appointments WHERE id = :id AND deletedAt IS NULL")
     suspend fun appointment(id: String): Appointment?
+
+    @Query("SELECT * FROM appointments WHERE deletedAt IS NULL AND archivedAt IS NULL AND startsAt >= :todayStart ORDER BY startsAt, id LIMIT :limit")
+    fun upcoming(todayStart: Instant, limit: Int): Flow<List<Appointment>>
+
+    @Query("SELECT COUNT(*) FROM appointments WHERE deletedAt IS NULL AND archivedAt IS NULL AND startsAt >= :todayStart")
+    fun upcomingTotal(todayStart: Instant): Flow<Int>
+
+    @Query("SELECT * FROM appointments WHERE deletedAt IS NULL AND archivedAt IS NULL AND startsAt < :todayStart ORDER BY startsAt DESC, id DESC LIMIT :limit")
+    fun past(todayStart: Instant, limit: Int): Flow<List<Appointment>>
+
+    @Query("SELECT COUNT(*) FROM appointments WHERE deletedAt IS NULL AND archivedAt IS NULL AND startsAt < :todayStart")
+    fun pastTotal(todayStart: Instant): Flow<Int>
+
+    @Query("SELECT * FROM appointments WHERE deletedAt IS NULL AND archivedAt IS NOT NULL ORDER BY archivedAt DESC, startsAt, id LIMIT :limit")
+    fun archived(limit: Int): Flow<List<Appointment>>
+
+    @Query("SELECT COUNT(*) FROM appointments WHERE deletedAt IS NULL AND archivedAt IS NOT NULL")
+    fun archivedTotal(): Flow<Int>
 
     @Query("SELECT * FROM appointments WHERE seriesId = :seriesId AND deletedAt IS NULL ORDER BY startsAt")
     suspend fun series(seriesId: String): List<Appointment>
@@ -37,6 +56,23 @@ interface AppointmentDao {
         upsert(rows)
     }
 }
+
+const val APPOINTMENT_PAGE_SIZE = 20
+
+data class AppointmentSection(val rows: List<Appointment>, val total: Int)
+
+data class AppointmentList(val upcoming: AppointmentSection, val past: AppointmentSection, val archived: AppointmentSection)
+
+fun AppointmentDao.appointmentList(
+    todayStart: Instant,
+    upcomingLimit: Int,
+    pastLimit: Int,
+    archiveLimit: Int,
+): Flow<AppointmentList> = combine(
+    combine(upcoming(todayStart, upcomingLimit), upcomingTotal(todayStart), ::AppointmentSection),
+    combine(past(todayStart, pastLimit), pastTotal(todayStart), ::AppointmentSection),
+    combine(archived(archiveLimit), archivedTotal(), ::AppointmentSection),
+) { upcoming, past, archived -> AppointmentList(upcoming, past, archived) }
 
 suspend fun AppointmentDao.delete(appointment: Appointment) {
     val now = Instant.now()

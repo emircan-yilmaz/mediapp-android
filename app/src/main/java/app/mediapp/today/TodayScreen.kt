@@ -463,6 +463,18 @@ private fun TodayPreview() {
                         override suspend fun upsert(appointments: List<Appointment>) {}
                         override suspend fun deleteSeriesFrom(seriesId: String, from: Instant, now: Instant) {}
                         override suspend fun setArchivedSeriesFrom(seriesId: String, from: Instant, archivedAt: Instant?, now: Instant) {}
+                        override fun upcoming(todayStart: Instant, limit: Int): kotlinx.coroutines.flow.Flow<List<Appointment>> =
+                            kotlinx.coroutines.flow.flowOf(emptyList())
+                        override fun upcomingTotal(todayStart: Instant): kotlinx.coroutines.flow.Flow<Int> =
+                            kotlinx.coroutines.flow.flowOf(0)
+                        override fun past(todayStart: Instant, limit: Int): kotlinx.coroutines.flow.Flow<List<Appointment>> =
+                            kotlinx.coroutines.flow.flowOf(emptyList())
+                        override fun pastTotal(todayStart: Instant): kotlinx.coroutines.flow.Flow<Int> =
+                            kotlinx.coroutines.flow.flowOf(0)
+                        override fun archived(limit: Int): kotlinx.coroutines.flow.Flow<List<Appointment>> =
+                            kotlinx.coroutines.flow.flowOf(emptyList())
+                        override fun archivedTotal(): kotlinx.coroutines.flow.Flow<Int> =
+                            kotlinx.coroutines.flow.flowOf(0)
                     },
                     scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
                 )

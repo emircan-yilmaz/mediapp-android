@@ -71,6 +71,7 @@
     <string name="no_upcoming_appointments">Yaklaşan randevun yok.</string>
     <string name="show_past_appointments">Geçmiş randevular (%1$d)</string>
     <string name="hide_past_appointments">Geçmiş randevuları gizle</string>
+    <string name="show_more_appointments" tools:ignore="PluralsCandidate">Daha fazla göster (kalan %1$d)</string>
     <string name="add_appointment">Randevu ekle</string>
     <string name="edit_appointment">Randevuyu düzenle</string>
     <string name="section_appointment">Randevu</string>

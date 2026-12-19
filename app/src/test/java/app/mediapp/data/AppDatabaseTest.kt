@@ -7,6 +7,7 @@ import androidx.room3.useReaderConnection
 import app.mediapp.appointments.Appointment
 import app.mediapp.appointments.AppointmentReminder
 import app.mediapp.appointments.ReminderKind
+import app.mediapp.appointments.appointmentList
 import app.mediapp.appointments.delete
 import app.mediapp.doses.DoseAction
 import app.mediapp.doses.DoseEvent
@@ -127,6 +128,46 @@ class AppDatabaseTest {
         val (deletedAt, updatedAt) = row("SELECT deletedAt, updatedAt FROM appointments WHERE id = '${sooner.id}'")
         assertNotNull(deletedAt)
         assertEquals(deletedAt, updatedAt)
+    }
+
+    @Test
+    fun `the appointment list pages each section in its own order`() = runBlocking {
+        val todayStart = Instant.parse("2026-12-10T00:00:00Z")
+        val day = 86_400L
+        fun appointment(id: String, startsAt: Instant, archivedAt: Instant? = null) = Appointment(
+            id = id, profileId = "p", title = id, startsAt = startsAt, archivedAt = archivedAt,
+            createdAt = now, updatedAt = now,
+        )
+        appointments.upsert(
+            listOf(
+                appointment("u-late", todayStart.plusSeconds(2 * day)),
+                appointment("u-soon", todayStart.plusSeconds(day)),
+                appointment("u-today", todayStart),
+                appointment("u-tie-b", todayStart),
+                appointment("p-old", todayStart.minusSeconds(2 * day)),
+                appointment("p-tie-b", todayStart.minusSeconds(60)),
+                appointment("p-tie-a", todayStart.minusSeconds(60)),
+                appointment("p-new", todayStart.minusSeconds(1)),
+                appointment("a-newer", todayStart.plusSeconds(30 * day), archivedAt = now.plusSeconds(60)),
+                appointment("a-batch-later", todayStart.minusSeconds(10 * day), archivedAt = now.plusSeconds(20)),
+                appointment("a-batch-earlier", todayStart.minusSeconds(20 * day), archivedAt = now.plusSeconds(20)),
+                appointment("a-older", todayStart.minusSeconds(30 * day), archivedAt = now),
+                appointment("gone", todayStart).copy(deletedAt = now),
+            ),
+        )
+
+        val first = appointments.appointmentList(todayStart, upcomingLimit = 3, pastLimit = 3, archiveLimit = 3).first()
+        assertEquals(4, first.upcoming.total)
+        assertEquals(listOf("u-tie-b", "u-today", "u-soon"), first.upcoming.rows.map { it.id })
+        assertEquals(4, first.past.total)
+        assertEquals(listOf("p-new", "p-tie-b", "p-tie-a"), first.past.rows.map { it.id })
+        assertEquals(4, first.archived.total)
+        assertEquals(listOf("a-newer", "a-batch-earlier", "a-batch-later"), first.archived.rows.map { it.id })
+
+        val all = appointments.appointmentList(todayStart, upcomingLimit = 20, pastLimit = 20, archiveLimit = 20).first()
+        assertEquals(listOf("u-tie-b", "u-today", "u-soon", "u-late"), all.upcoming.rows.map { it.id })
+        assertEquals(listOf("p-new", "p-tie-b", "p-tie-a", "p-old"), all.past.rows.map { it.id })
+        assertEquals(listOf("a-newer", "a-batch-earlier", "a-batch-later", "a-older"), all.archived.rows.map { it.id })
     }
 
     @Test
