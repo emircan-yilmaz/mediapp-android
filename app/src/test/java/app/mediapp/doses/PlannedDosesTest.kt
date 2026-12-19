@@ -184,6 +184,37 @@ class PlannedDosesTest {
     }
 
     @Test
+    fun `archiving a medication keeps only the doses from before it was archived`() {
+        val archived = medication("a", "Eski ilaç").copy(archivedAt = at("2026-12-02T12:00"))
+        val doses = plannedDoses(
+            date.minusDays(1),
+            date.plusDays(1),
+            listOf(archived),
+            listOf(schedule("a", "a", "08:00", "14:00").copy(startDate = date.minusDays(1))),
+            emptyList(),
+            now = at("2026-12-03T12:00"),
+            zone = zone,
+        )
+
+        assertEquals(
+            listOf(at("2026-12-01T08:00"), at("2026-12-01T14:00"), at("2026-12-02T08:00")),
+            doses.map { it.dose.at.toInstant() },
+        )
+
+        val extras = extraDoses(
+            date,
+            date,
+            listOf(archived),
+            listOf(
+                event("1", "a", null, null, DoseAction.Taken, at("2026-12-02T09:00")),
+                event("2", "a", null, null, DoseAction.Taken, at("2026-12-02T13:00")),
+            ),
+            zone,
+        )
+        assertEquals(listOf("1"), extras.map { it.event.id })
+    }
+
+    @Test
     fun `a day's mark shows the state that needs attention`() {
         fun dose(status: DoseStatus): PlannedDose {
             val schedule = schedule("m", "m", "08:00")

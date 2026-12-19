@@ -54,8 +54,12 @@ import app.mediapp.R
 import app.mediapp.appointments.Appointment
 import app.mediapp.appointments.AppointmentCard
 import app.mediapp.appointments.AppointmentDao
+import app.mediapp.appointments.active
 import app.mediapp.appointments.appointmentTime
+import app.mediapp.appointments.dayIn
 import app.mediapp.appointments.nearest
+import app.mediapp.appointments.archive
+import app.mediapp.appointments.delete
 import app.mediapp.data.newId
 import app.mediapp.doses.AsNeededMedication
 import app.mediapp.doses.DoseEventDao
@@ -142,11 +146,12 @@ fun TodayScreen(
     val loadedSchedules = schedules ?: return
     val loadedEvents = doseEvents ?: return
     val loadedAppointments = appointmentList ?: return
+    val activeMedications = loadedMedications.filter { it.archivedAt == null }
     TodayList(
-        dosesOn(today, loadedMedications, loadedSchedules, loadedEvents, now, zone),
-        asNeededMedications(today, loadedMedications, loadedSchedules, loadedEvents, now),
-        nextDoses(today, loadedMedications, loadedSchedules, loadedEvents, now, zone),
-        loadedAppointments.nearest(today, zone),
+        dosesOn(today, activeMedications, loadedSchedules, loadedEvents, now, zone),
+        asNeededMedications(today, activeMedications, loadedSchedules, loadedEvents, now),
+        nextDoses(today, activeMedications, loadedSchedules, loadedEvents, now, zone),
+        loadedAppointments,
         today,
         zone,
         selected,
@@ -196,6 +201,8 @@ fun TodayScreen(
         },
         onOpenAppointment,
         onAllAppointments,
+        appointmentDao = appointments,
+        scope = scope,
     )
     if (failed) FailedDialog { failed = false }
 }
@@ -227,6 +234,8 @@ private fun TodayList(
     onTake: (AsNeededMedication) -> Unit,
     onOpenAppointment: (String) -> Unit,
     onAllAppointments: () -> Unit,
+    appointmentDao: AppointmentDao,
+    scope: kotlinx.coroutines.CoroutineScope,
 ) {
     val asking = answeringDose(doses, selected)
     Column(
@@ -274,9 +283,28 @@ private fun TodayList(
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionTitle(R.string.appointments)
-            if (appointments.isEmpty()) Text(stringResource(R.string.no_upcoming_appointments), style = MaterialTheme.typography.bodyLarge)
-            appointments.forEach {
-                AppointmentCard(it, appointmentTime(it.startsAt.atZone(zone), today)) { onOpenAppointment(it.id) }
+            val activeAppointments = appointments.active()
+            val shown = activeAppointments.nearest(today, zone)
+            if (shown.isEmpty()) Text(stringResource(R.string.no_upcoming_appointments), style = MaterialTheme.typography.bodyLarge)
+            shown.forEach { appointment ->
+                AppointmentCard(
+                    appointment = appointment,
+                    time = appointmentTime(appointment.startsAt.atZone(zone), today),
+                    onClick = { onOpenAppointment(appointment.id) },
+                    canArchive = appointment.dayIn(zone) >= today,
+                    onArchiveChange = { archived, later ->
+                        scope.launch { appointmentDao.archive(appointment, archived, later) }
+                    },
+                    onDelete = { later ->
+                        scope.launch {
+                            if (later && appointment.seriesId != null) {
+                                appointmentDao.deleteSeriesFrom(appointment.seriesId, appointment.startsAt, Instant.now())
+                            } else {
+                                appointmentDao.delete(appointment)
+                            }
+                        }
+                    },
+                )
             }
             OutlinedButton(onClick = onAllAppointments, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text(stringResource(R.string.all_appointments))
@@ -428,6 +456,15 @@ private fun TodayPreview() {
                     onTake = {},
                     onOpenAppointment = {},
                     onAllAppointments = {},
+                    appointmentDao = object : AppointmentDao {
+                        override fun all(): kotlinx.coroutines.flow.Flow<List<Appointment>> = kotlinx.coroutines.flow.flowOf(emptyList())
+                        override suspend fun appointment(id: String): Appointment? = null
+                        override suspend fun series(seriesId: String): List<Appointment> = emptyList()
+                        override suspend fun upsert(appointments: List<Appointment>) {}
+                        override suspend fun deleteSeriesFrom(seriesId: String, from: Instant, now: Instant) {}
+                        override suspend fun setArchivedSeriesFrom(seriesId: String, from: Instant, archivedAt: Instant?, now: Instant) {}
+                    },
+                    scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
                 )
             }
         }

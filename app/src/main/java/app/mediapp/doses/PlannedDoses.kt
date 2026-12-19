@@ -21,7 +21,7 @@ data class PlannedDose(
     val takenAt: Instant?,
 )
 
-// Archived medications are left out, as in the backend calendar.
+// Archived medications keep the doses before they were archived.
 fun plannedDoses(
     from: LocalDate,
     to: LocalDate,
@@ -31,14 +31,18 @@ fun plannedDoses(
     now: Instant,
     zone: ZoneId,
 ): List<PlannedDose> {
-    val active = medications.filter { it.archivedAt == null }.associateBy { it.id }
-    val planned = schedules.filter { it.medicationId in active }
+    val byId = medications.associateBy { it.id }
+    val planned = schedules.filter { it.medicationId in byId }
     val latest = events.latestByDose()
     val start = from.atStartOfDay(zone).toInstant()
     // Stops short of midnight, which belongs to the next day.
     val end = to.plusDays(1).atStartOfDay(zone).toInstant().minusNanos(1)
 
     return dosesBetween(planned, start, end, zone, events.takenAt())
+        .filter { dose ->
+            val archivedAt = byId.getValue(dose.schedule.medicationId).archivedAt
+            archivedAt == null || dose.at.toInstant() < archivedAt
+        }
         .map { dose ->
             val event = latest[dose.schedule.id to dose.at.toInstant()]
             val status = when (event?.action) {
@@ -47,7 +51,7 @@ fun plannedDoses(
                 else -> if (dose.at.toInstant() > now) DoseStatus.Upcoming else DoseStatus.Unmarked
             }
             PlannedDose(
-                medication = active.getValue(dose.schedule.medicationId),
+                medication = byId.getValue(dose.schedule.medicationId),
                 dose = dose,
                 status = status,
                 takenAt = event?.occurredAt?.takeIf { status == DoseStatus.Taken },
@@ -94,15 +98,19 @@ fun extraDoses(
     events: List<DoseEvent>,
     zone: ZoneId,
 ): List<ExtraDose> {
-    val active = medications.filter { it.archivedAt == null }.associateBy { it.id }
+    val byId = medications.associateBy { it.id }
     val start = from.atStartOfDay(zone).toInstant()
     val end = to.plusDays(1).atStartOfDay(zone).toInstant()
     // shortcut: every taken event is a dose; follow previousEventId when corrections and undo are written.
     return events
-        .filter { it.action == DoseAction.Taken && it.scheduledFor == null && it.medicationId in active }
+        .filter { it.action == DoseAction.Taken && it.scheduledFor == null && it.medicationId in byId }
         .filter { it.occurredAt >= start && it.occurredAt < end }
+        .filter { event ->
+            val archivedAt = byId.getValue(event.medicationId).archivedAt
+            archivedAt == null || event.occurredAt < archivedAt
+        }
         .sortedBy { it.occurredAt }
-        .map { ExtraDose(active.getValue(it.medicationId), it) }
+        .map { ExtraDose(byId.getValue(it.medicationId), it) }
 }
 
 enum class DayMark { None, Taken, Unmarked, Skipped, Upcoming }

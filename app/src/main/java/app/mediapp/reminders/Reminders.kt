@@ -81,7 +81,7 @@ suspend fun syncReminders(app: MediApp) = lock.withLock {
     val dao = app.database.medicationDao()
     val medications = dao.medications().first().filter { it.archivedAt == null }.associateBy { it.id }
     val schedules = dao.schedules().first().filter { it.medicationId in medications }
-    val appointments = app.database.appointmentDao().all().first()
+    val appointments = app.database.appointmentDao().all().first().filter { it.archivedAt == null }
     val events = app.database.doseEventDao().all().first()
     // Late interval doses shift the ones after them.
     val takenAt = events.takenAt()

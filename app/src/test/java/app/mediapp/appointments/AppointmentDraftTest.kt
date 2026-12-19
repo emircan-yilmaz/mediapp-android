@@ -62,6 +62,53 @@ class AppointmentDraftTest {
     }
 
     @Test
+    fun `editing a series starts from the opened appointment and keeps earlier ones`() {
+        fun row(id: String, day: LocalDate) = Appointment(
+            id = id, profileId = "p", seriesId = "a1", title = "Alerji aşısı",
+            startsAt = day.atTime(10, 0).atZone(berlin).toInstant(), createdAt = now, updatedAt = now,
+        )
+        val rows = listOf(
+            row("a1", LocalDate.of(2027, 3, 16)),
+            row("a2", LocalDate.of(2027, 3, 23)),
+            row("a3", LocalDate.of(2027, 3, 30)),
+            row("a4", LocalDate.of(2027, 4, 6)),
+        )
+        val opened = rows[1]
+        val draft = draftOf(opened, rows, berlin)
+
+        assertEquals(true, draft.repeats)
+        assertEquals("7", draft.everyDays)
+        assertEquals("3", draft.count)
+
+        val later = now.plusSeconds(60)
+        val edited = draft.copy(title = "Kontrol", everyDays = "14", count = "2").toRows("p", opened, berlin, later)
+        assertEquals(
+            listOf(LocalDate.of(2027, 3, 23), LocalDate.of(2027, 4, 6)).map { it.atTime(10, 0).atZone(berlin).toInstant() },
+            edited.map { it.startsAt },
+        )
+        assertEquals(opened.id, edited[0].id)
+        assertEquals(listOf("a1", "a1"), edited.map { it.seriesId })
+        assertEquals(listOf("Kontrol", "Kontrol"), edited.map { it.title })
+    }
+
+    @Test
+    fun `an existing series can keep just the opened appointment`() {
+        val one = valid.copy(repeats = true, count = "1")
+
+        assertEquals(setOf(AppointmentError.Count), one.errors())
+        assertEquals(emptySet<AppointmentError>(), one.errors(seriesEdit = true))
+        assertEquals(valid.date, one.lastDate(seriesEdit = true))
+
+        val saved = Appointment(
+            id = "a2", profileId = "p", seriesId = "a1", title = "Alerji aşısı",
+            startsAt = valid.date!!.atTime(10, 0).atZone(berlin).toInstant(), createdAt = now, updatedAt = now,
+        )
+        val rows = one.toRows("p", saved, berlin, now)
+        assertEquals(listOf(saved.id), rows.map { it.id })
+        assertEquals(listOf("a1"), rows.map { it.seriesId })
+    }
+
+    @Test
     fun `a reminder whose time has gone by is noticed only while the appointment is ahead`() {
         val draft = valid.copy(reminders = mapOf(ReminderKind.Alarm to 60))
         fun passedAt(text: String) = draft.reminderPassed(ReminderKind.Alarm, berlin, Instant.parse(text))

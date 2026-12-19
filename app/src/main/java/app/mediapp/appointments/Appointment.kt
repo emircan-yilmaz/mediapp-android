@@ -34,9 +34,13 @@ data class Appointment(
     val createdAt: Instant,
     val updatedAt: Instant,
     val deletedAt: Instant? = null,
+    // Archived appointments leave the calendar but keep their history.
+    val archivedAt: Instant? = null,
 )
 
 fun Appointment.dayIn(zone: ZoneId): LocalDate = startsAt.atZone(zone).toLocalDate()
+
+fun List<Appointment>.active(): List<Appointment> = filter { it.archivedAt == null }
 
 // All of today's, so one that just started stays in view; without any, the next one.
 fun List<Appointment>.nearest(today: LocalDate, zone: ZoneId): List<Appointment> {

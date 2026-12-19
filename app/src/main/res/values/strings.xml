@@ -100,16 +100,31 @@
     <string name="pick_alarm">Alarm ne kadar önce çalsın?</string>
     <string name="pick_notification">Bildirim ne kadar önce gelsin?</string>
     <string name="reminder_passed">Bu saat geçti, artık haber vermez. Daha kısa bir süre seçebilirsin.</string>
-    <string name="series_note">Bu, tekrarlanan randevulardan biri. Değişiklik yalnızca buna uygulanır, diğerleri aynı kalır.</string>
+    <string name="series_note">Bu, tekrarlanan randevulardan biri. Değiştirirken yalnızca bunu ya da bundan sonrakileri seçebilirsin.</string>
     <string name="delete_appointment">Randevuyu sil</string>
-    <string name="delete_appointment_text">Randevu listeden ve takvimden kaldırılır.</string>
     <string name="delete_only_this">Yalnızca bunu sil</string>
     <string name="delete_this_and_later">Bunu ve sonrakileri sil</string>
+    <string name="archive_only_this">Yalnızca bunu arşivle</string>
+    <string name="archive_this_and_later">Bunu ve sonrakileri arşivle</string>
+    <string name="archive_appointment_title">%1$s arşivlensin mi?</string>
+    <string name="unarchive_only_this">Yalnızca bunu arşivden çıkar</string>
+    <string name="unarchive_this_and_later">Bunu ve sonrakileri arşivden çıkar</string>
+    <string name="unarchive_appointment_title">%1$s arşivden çıkarılsın mı?</string>
+    <string name="update_appointment_title">%1$s güncellensin mi?</string>
+    <string name="update_only_this">Yalnızca bunu güncelle</string>
+    <string name="update_this_and_later">Bunu ve sonrakileri güncelle</string>
+    <string name="stop_repeat_title">Tekrar kapansın mı?</string>
+    <string name="stop_repeat_text">Bu randevu tek kalır, sonraki tekrarlanan randevular silinir.</string>
+    <string name="stop_repeat">Tekrarı kapat</string>
+    <string name="archived_appointment_note">Bu randevu arşivde: takvimde görünmez, kayıtları silinmez. Geri almak için sağ üstteki üç noktaya dokun.</string>
+    <string name="delete_appointment_confirm">Randevu listeden ve takvimden kaldırılır. Artık gitmeyeceksen silmek yerine arşive kaldırabilirsin; geçmiş kayıtları silinmez.</string>
+    <string name="show_appointment_archive">Arşivdeki randevular (%1$d)</string>
     <string name="error_appointment_title">Ne randevusu olduğunu yaz.</string>
     <string name="error_appointment_date">Günü seç.</string>
     <string name="error_appointment_time">Saati seç.</string>
     <string name="error_appointment_every_days">1 ile 365 arasında bir sayı yaz.</string>
     <string name="error_appointment_count">2 ile 100 arasında bir sayı yaz.</string>
+    <string name="error_appointment_count_series">1 ile 100 arasında bir sayı yaz.</string>
 
     <string name="section_medication">İlaç</string>
     <string name="medication_name">Adı</string>
@@ -181,7 +196,7 @@
     <string name="clear_end_date">Bitiş tarihini kaldır</string>
 
     <string name="archive">Arşive kaldır</string>
-    <string name="archived_note">Bu ilaç arşivde: takvimde görünmez, kayıtları silinmez. Geri almak için sağ üstteki üç noktaya dokun.</string>
+    <string name="archived_note">Bu ilaç arşivde: geçmiş dozları takvimde kalır, yenileri görünmez. Kayıtları silinmez; geri almak için sağ üstteki üç noktaya dokun.</string>
     <string name="unarchive">Arşivden çıkar</string>
     <string name="delete_medication">İlacı sil</string>
     <string name="medication_options">%1$s için seçenekler</string>

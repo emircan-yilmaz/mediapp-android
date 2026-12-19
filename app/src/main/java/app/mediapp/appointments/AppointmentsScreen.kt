@@ -19,6 +19,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import app.mediapp.ui.theme.MediAppTheme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppointmentsScreen(dao: AppointmentDao, onBack: () -> Unit, onAdd: () -> Unit, onOpen: (String) -> Unit) {
@@ -48,7 +50,7 @@ fun AppointmentsScreen(dao: AppointmentDao, onBack: () -> Unit, onAdd: () -> Uni
         floatingActionButton = { AddButton(R.string.add_appointment, onAdd) },
     ) { padding ->
         // null until the first query returns, so the empty message doesn't flash.
-        appointments?.let { AppointmentList(it, LocalDate.now(), ZoneId.systemDefault(), Modifier.padding(padding), onOpen) }
+        appointments?.let { AppointmentList(it, LocalDate.now(), ZoneId.systemDefault(), Modifier.padding(padding), onOpen, dao) }
     }
 }
 
@@ -59,13 +61,36 @@ private fun AppointmentList(
     zone: ZoneId,
     modifier: Modifier = Modifier,
     onOpen: (String) -> Unit,
+    dao: AppointmentDao,
 ) {
-    val (upcoming, past) = appointments.partition { it.dayIn(zone) >= today }
+    val active = appointments.active()
+    val archived = appointments.filter { it.archivedAt != null }
+    val (upcoming, past) = active.partition { it.dayIn(zone) >= today }
     var showPast by rememberSaveable { mutableStateOf(false) }
+    var showArchive by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     @Composable
-    fun Card(appointment: Appointment) =
-        AppointmentCard(appointment, appointmentTime(appointment.startsAt.atZone(zone), today)) { onOpen(appointment.id) }
+    fun Card(appointment: Appointment) {
+        AppointmentCard(
+            appointment = appointment,
+            time = appointmentTime(appointment.startsAt.atZone(zone), today),
+            onClick = { onOpen(appointment.id) },
+            canArchive = appointment.dayIn(zone) >= today,
+            onArchiveChange = { archived, later ->
+                scope.launch { dao.archive(appointment, archived, later) }
+            },
+            onDelete = { later ->
+                scope.launch {
+                    if (later && appointment.seriesId != null) {
+                        dao.deleteSeriesFrom(appointment.seriesId, appointment.startsAt, Instant.now())
+                    } else {
+                        dao.delete(appointment)
+                    }
+                }
+            },
+        )
+    }
 
     // Keeps the last row clear of the add button.
     LazyColumn(
@@ -87,6 +112,18 @@ private fun AppointmentList(
             }
             if (showPast) {
                 items(past.asReversed(), key = { it.id }) { Card(it) }
+            }
+        }
+        if (archived.isNotEmpty()) {
+            item {
+                TextButton(onClick = { showArchive = !showArchive }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(
+                        if (showArchive) stringResource(R.string.hide_archive) else stringResource(R.string.show_appointment_archive, archived.size),
+                    )
+                }
+            }
+            if (showArchive) {
+                items(archived.asReversed(), key = { it.id }) { Card(it) }
             }
         }
     }
@@ -113,6 +150,14 @@ private fun AppointmentListPreview() {
                 today,
                 zone,
                 onOpen = {},
+                dao = object : AppointmentDao {
+                    override fun all(): kotlinx.coroutines.flow.Flow<List<Appointment>> = kotlinx.coroutines.flow.flowOf(emptyList())
+                    override suspend fun appointment(id: String): Appointment? = null
+                    override suspend fun series(seriesId: String): List<Appointment> = emptyList()
+                    override suspend fun upsert(appointments: List<Appointment>) {}
+                    override suspend fun deleteSeriesFrom(seriesId: String, from: Instant, now: Instant) {}
+                    override suspend fun setArchivedSeriesFrom(seriesId: String, from: Instant, archivedAt: Instant?, now: Instant) {}
+                }
             )
         }
     }

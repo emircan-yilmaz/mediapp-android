@@ -53,7 +53,10 @@ import app.mediapp.R
 import app.mediapp.appointments.Appointment
 import app.mediapp.appointments.AppointmentCard
 import app.mediapp.appointments.AppointmentDao
+import app.mediapp.appointments.active
+import app.mediapp.appointments.archive
 import app.mediapp.appointments.dayIn
+import app.mediapp.appointments.delete
 import app.mediapp.data.newId
 import app.mediapp.doses.AsNeededMedication
 import app.mediapp.doses.DayMark
@@ -162,7 +165,7 @@ fun CalendarScreen(
     }
 
     // Ask for reminder permissions only once there's one to come.
-    val reminderKinds = loadedAppointments.filter { it.startsAt > now }.flatMap { it.reminders }.map { it.kind }.toSet()
+    val reminderKinds = loadedAppointments.active().filter { it.startsAt > now }.flatMap { it.reminders }.map { it.kind }.toSet()
     if (reminderKinds.isNotEmpty()) ReminderPermissionCard(Modifier.padding(top = 16.dp), reminderKinds)
     CalendarList(
         month = month,
@@ -170,7 +173,7 @@ fun CalendarScreen(
         today = today,
         dosesByDay = dosesByDay,
         extrasByDay = extrasByDay,
-        appointmentsByDay = loadedAppointments.groupBy { it.dayIn(zone) },
+        appointmentsByDay = loadedAppointments.active().groupBy { it.dayIn(zone) },
         asNeeded = asNeeded,
         zone = zone,
         saving = saving,
@@ -185,6 +188,28 @@ fun CalendarScreen(
         },
         onTake = { take(it) },
         onOpenAppointment = onOpenAppointment,
+        onArchiveChange = { appointment, archived, later ->
+            scope.launch {
+                try {
+                    appointments.archive(appointment, archived, later)
+                } catch (_: SQLException) {
+                    failed = true
+                }
+            }
+        },
+        onDelete = { appointment, later ->
+            scope.launch {
+                try {
+                    if (later && appointment.seriesId != null) {
+                        appointments.deleteSeriesFrom(appointment.seriesId, appointment.startsAt, Instant.now())
+                    } else {
+                        appointments.delete(appointment)
+                    }
+                } catch (_: SQLException) {
+                    failed = true
+                }
+            }
+        },
     )
     if (failed) FailedDialog { failed = false }
 }
@@ -204,6 +229,8 @@ private fun CalendarList(
     onSelect: (LocalDate) -> Unit,
     onTake: (AsNeededMedication) -> Unit,
     onOpenAppointment: (String) -> Unit,
+    onArchiveChange: (Appointment, Boolean, Boolean) -> Unit,
+    onDelete: (Appointment, Boolean) -> Unit,
 ) {
     val doses = dosesByDay[selected].orEmpty()
     val extras = extrasByDay[selected].orEmpty()
@@ -236,8 +263,15 @@ private fun CalendarList(
         }
         item { DayHeader(selected, doses, today) }
         // Above the doses, so a marked day shows it without scrolling.
-        items(appointmentsByDay[selected].orEmpty(), key = { it.id }) {
-            AppointmentCard(it, it.startsAt.atZone(zone).toLocalTime().display()) { onOpenAppointment(it.id) }
+        items(appointmentsByDay[selected].orEmpty(), key = { it.id }) { appointment ->
+            AppointmentCard(
+                appointment,
+                appointment.startsAt.atZone(zone).toLocalTime().display(),
+                onClick = { onOpenAppointment(appointment.id) },
+                canArchive = appointment.dayIn(zone) >= today,
+                onArchiveChange = { archived, later -> onArchiveChange(appointment, archived, later) },
+                onDelete = { later -> onDelete(appointment, later) },
+            )
         }
         if (doses.isEmpty() && extras.isEmpty()) {
             item {
@@ -506,6 +540,8 @@ private fun CalendarListPreview() {
                 onSelect = { _ -> },
                 onTake = { _ -> },
                 onOpenAppointment = { _ -> },
+                onArchiveChange = { _, _, _ -> },
+                onDelete = { _, _ -> },
             )
         }
     }

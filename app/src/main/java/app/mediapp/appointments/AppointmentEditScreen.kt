@@ -4,18 +4,24 @@ import android.database.SQLException
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -27,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -61,9 +68,14 @@ fun AppointmentEditScreen(dao: AppointmentDao, profileId: String, appointmentId:
     // What the form opened with, to ask before leaving with changes.
     var opened by rememberSaveable { mutableStateOf(draft) }
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmArchive by remember { mutableStateOf(false) }
+    var showUpdateChoice by remember { mutableStateOf(false) }
+    var confirmStopRepeat by remember { mutableStateOf(false) }
     // null when adding, and while loading.
     var saved by remember { mutableStateOf<Appointment?>(null) }
+    var seriesRows by remember { mutableStateOf<List<Appointment>>(emptyList()) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf<Int?>(null) }
@@ -72,10 +84,12 @@ fun AppointmentEditScreen(dao: AppointmentDao, profileId: String, appointmentId:
     LaunchedEffect(appointmentId) {
         if (appointmentId == null) return@LaunchedEffect
         val appointment = dao.appointment(appointmentId) ?: return@LaunchedEffect onDone()
+        val rows = appointment.seriesId?.let { dao.series(it) }.orEmpty()
+        seriesRows = rows
         saved = appointment
         // After rotation the draft is already restored.
         if (draft != null) return@LaunchedEffect
-        draft = draftOf(appointment, zone)
+        draft = draftOf(appointment, rows, zone)
         opened = draft
     }
 
@@ -100,7 +114,59 @@ fun AppointmentEditScreen(dao: AppointmentDao, profileId: String, appointmentId:
     }
 
     val current = draft
-    val errors = current?.errors().orEmpty()
+    val seriesEdit = saved?.seriesId != null
+    val errors = current?.errors(seriesEdit).orEmpty()
+
+    fun stopRepeat(form: AppointmentDraft, appointment: Appointment) {
+        val seriesId = appointment.seriesId ?: return
+        finish(R.string.save_failed) {
+            val now = Instant.now()
+            val row = form.toRow(profileId, appointment, zone, now).copy(seriesId = null)
+            dao.replaceSeriesFrom(seriesId, appointment.startsAt, listOf(row), now)
+        }
+    }
+
+    fun saveUpdate(later: Boolean) {
+        val form = draft ?: return
+        val appointment = saved ?: return
+        val seriesId = appointment.seriesId ?: return
+        finish(R.string.save_failed) {
+            val now = Instant.now()
+            if (later) {
+                dao.replaceSeriesFrom(seriesId, appointment.startsAt, form.toRows(profileId, appointment, zone, now), now)
+            } else {
+                dao.upsert(listOf(form.toRow(profileId, appointment, zone, now)))
+            }
+        }
+    }
+
+    fun save() {
+        val form = draft ?: return
+        if (errors.isNotEmpty()) {
+            showErrors = true
+            return
+        }
+        if (appointmentId == null) {
+            finish(R.string.save_failed) {
+                dao.upsert(form.toRows(profileId, null, zone, Instant.now()))
+            }
+            return
+        }
+        val appointment = saved ?: return
+        val seriesId = appointment.seriesId
+        val repeatChanged = opened?.let { it.everyDays != form.everyDays || it.count != form.count } ?: false
+        when {
+            seriesId == null -> finish(R.string.save_failed) {
+                dao.upsert(form.toRows(profileId, appointment, zone, Instant.now()))
+            }
+            !form.repeats -> {
+                if (seriesRows.any { it.startsAt > appointment.startsAt }) confirmStopRepeat = true else stopRepeat(form, appointment)
+            }
+            repeatChanged -> saveUpdate(later = true)
+            else -> showUpdateChoice = true
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -108,19 +174,55 @@ fun AppointmentEditScreen(dao: AppointmentDao, profileId: String, appointmentId:
                 navigationIcon = {
                     IconButton(onClick = ::leave) { Icon(painterResource(R.drawable.ic_arrow_left_bold), stringResource(R.string.back)) }
                 },
+                actions = {
+                    saved?.let { appointment ->
+                        val archived = appointment.archivedAt != null
+                        val canArchive = appointment.dayIn(zone) >= LocalDate.now(zone)
+                        val danger = MaterialTheme.colorScheme.error
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(painterResource(R.drawable.ic_dots_three_vertical_bold), stringResource(R.string.medication_options, appointment.title))
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                if (archived || canArchive) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(if (archived) R.string.unarchive else R.string.archive), style = MaterialTheme.typography.bodyLarge) },
+                                        leadingIcon = { Icon(painterResource(R.drawable.ic_archive_fill), contentDescription = null) },
+                                        onClick = {
+                                            menuOpen = false
+                                            if (appointment.seriesId == null) {
+                                                scope.launch {
+                                                    try {
+                                                        saved = dao.archive(appointment, !archived)
+                                                    } catch (_: SQLException) {
+                                                        failed = R.string.failed
+                                                    }
+                                                }
+                                            } else {
+                                                confirmArchive = true
+                                            }
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.delete_appointment), style = MaterialTheme.typography.bodyLarge) },
+                                    leadingIcon = { Icon(painterResource(R.drawable.ic_trash_fill), contentDescription = null) },
+                                    colors = MenuDefaults.itemColors(textColor = danger, leadingIconColor = danger),
+                                    onClick = {
+                                        menuOpen = false
+                                        confirmDelete = true
+                                    },
+                                )
+                            }
+                        }
+                    }
+                },
             )
         },
         bottomBar = {
             if (current != null) {
-                SaveBar(showErrors && errors.isNotEmpty(), enabled = !busy) {
-                    if (errors.isNotEmpty()) {
-                        showErrors = true
-                        return@SaveBar
-                    }
-                    finish(R.string.save_failed) {
-                        val appointment = appointmentId?.let { dao.appointment(it) }
-                        dao.upsert(current.toRows(profileId, appointment, zone, Instant.now()))
-                    }
+                SaveBar(showErrors && errors.isNotEmpty(), enabled = !busy && (appointmentId == null || saved != null)) {
+                    save()
                 }
             }
         },
@@ -129,21 +231,78 @@ fun AppointmentEditScreen(dao: AppointmentDao, profileId: String, appointmentId:
             DraftForm(
                 current,
                 if (showErrors) errors else emptySet(),
-                adding = appointmentId == null,
+                seriesEdit,
                 saved,
                 Modifier.padding(padding),
-                onDelete = { confirmDelete = true },
             ) { change -> draft = draft?.let(change) }
         }
     }
     failed?.let { FailedDialog(it) { failed = null } }
     if (confirmLeave) LeaveDialog(onDismiss = { confirmLeave = false }, onLeave = onDone)
-    saved?.takeIf { confirmDelete }?.let {
-        DeleteDialog(it, onDismiss = { confirmDelete = false }) { later ->
-            confirmDelete = false
-            finish(R.string.failed) {
-                if (later && it.seriesId != null) dao.deleteSeriesFrom(it.seriesId, it.startsAt, Instant.now()) else dao.delete(it)
+    saved?.let { appointment ->
+        if (confirmDelete) {
+            DeleteAppointmentDialog(appointment, onDismiss = { confirmDelete = false }) { later ->
+                confirmDelete = false
+                finish(R.string.failed) {
+                    if (later && appointment.seriesId != null) {
+                        dao.deleteSeriesFrom(appointment.seriesId, appointment.startsAt, Instant.now())
+                    } else {
+                        dao.delete(appointment)
+                    }
+                }
             }
+        }
+        if (confirmArchive) {
+            val archived = appointment.archivedAt != null
+            SeriesActionDialog(
+                title = if (archived) R.string.unarchive_appointment_title else R.string.archive_appointment_title,
+                titleArg = appointment.title,
+                onlyLabel = if (archived) R.string.unarchive_only_this else R.string.archive_only_this,
+                laterLabel = if (archived) R.string.unarchive_this_and_later else R.string.archive_this_and_later,
+                confirmLabel = if (archived) R.string.unarchive else R.string.archive,
+                onDismiss = { confirmArchive = false },
+                onConfirm = { later ->
+                    confirmArchive = false
+                    scope.launch {
+                        try {
+                            saved = dao.archive(appointment, !archived, later)
+                        } catch (_: SQLException) {
+                            failed = R.string.failed
+                        }
+                    }
+                },
+            )
+        }
+        if (showUpdateChoice) {
+            SeriesActionDialog(
+                title = R.string.update_appointment_title,
+                titleArg = appointment.title,
+                onlyLabel = R.string.update_only_this,
+                laterLabel = R.string.update_this_and_later,
+                confirmLabel = R.string.save,
+                onDismiss = { showUpdateChoice = false },
+                onConfirm = { later ->
+                    showUpdateChoice = false
+                    saveUpdate(later)
+                },
+            )
+        }
+        if (confirmStopRepeat) {
+            AlertDialog(
+                onDismissRequest = { confirmStopRepeat = false },
+                title = { Text(stringResource(R.string.stop_repeat_title)) },
+                text = { Text(stringResource(R.string.stop_repeat_text)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmStopRepeat = false
+                            draft?.let { stopRepeat(it, appointment) }
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text(stringResource(R.string.stop_repeat)) }
+                },
+                dismissButton = { TextButton(onClick = { confirmStopRepeat = false }) { Text(stringResource(R.string.cancel)) } },
+            )
         }
     }
 }
@@ -152,13 +311,12 @@ fun AppointmentEditScreen(dao: AppointmentDao, profileId: String, appointmentId:
 private fun DraftForm(
     draft: AppointmentDraft,
     errors: Set<AppointmentError>,
-    adding: Boolean,
+    seriesEdit: Boolean,
     saved: Appointment?,
     modifier: Modifier = Modifier,
-    onDelete: () -> Unit,
     update: ((AppointmentDraft) -> AppointmentDraft) -> Unit,
 ) {
-    fun error(e: AppointmentError) = if (e in errors) e.message() else null
+    fun error(e: AppointmentError) = if (e in errors) e.message(seriesEdit) else null
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     var pickReminder by remember { mutableStateOf<ReminderKind?>(null) }
@@ -168,6 +326,9 @@ private fun DraftForm(
         modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
+        if (saved?.archivedAt != null) {
+            ArchivedNote()
+        }
         if (saved?.seriesId != null) {
             Text(
                 stringResource(R.string.series_note),
@@ -195,10 +356,7 @@ private fun DraftForm(
             ErrorText(error(AppointmentError.Date))
             PickerRow(R.string.appointment_time, draft.time?.display() ?: pick) { pickTime = true }
             ErrorText(error(AppointmentError.Time))
-            // A saved appointment stands on its own, so only a new one can repeat.
-            if (adding) {
-                SwitchRow(R.string.appointment_repeats, R.string.appointment_repeats_hint, draft.repeats) { on -> update { it.copy(repeats = on) } }
-            }
+            SwitchRow(R.string.appointment_repeats, R.string.appointment_repeats_hint, draft.repeats) { on -> update { it.copy(repeats = on) } }
             if (draft.repeats) {
                 Field(
                     draft.everyDays, { v -> update { it.copy(everyDays = v.digits(3)) } }, R.string.every_n_days,
@@ -208,7 +366,7 @@ private fun DraftForm(
                     draft.count, { v -> update { it.copy(count = v.digits(3)) } }, R.string.appointment_count,
                     error = error(AppointmentError.Count), keyboardType = KeyboardType.Number,
                 )
-                draft.lastDate()?.let {
+                draft.lastDate(seriesEdit)?.let {
                     Text(
                         stringResource(R.string.appointment_last, it.display()),
                         style = MaterialTheme.typography.bodyMedium,
@@ -229,16 +387,6 @@ private fun DraftForm(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (draft.reminders.isNotEmpty()) ReminderPermissionCard(kinds = draft.reminders.keys)
-        }
-        if (saved != null) {
-            TextButton(
-                onClick = onDelete,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_trash_fill), contentDescription = null)
-                Text(stringResource(R.string.delete_appointment), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
-            }
         }
     }
 
@@ -284,41 +432,35 @@ private fun ReminderDialog(kind: ReminderKind, selected: Int?, start: ZonedDateT
         title = { Text(stringResource(if (kind == ReminderKind.Alarm) R.string.pick_alarm else R.string.pick_notification)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                ChoiceList(ReminderChoices, selected, onPick) { before(it, start) }
+                ChoiceList(
+                    options = ReminderChoices,
+                    selected = selected,
+                    onSelect = onPick,
+                    label = { before(it, start) }
+                )
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
-@Composable
-private fun DeleteDialog(appointment: Appointment, onDismiss: () -> Unit, onDelete: (later: Boolean) -> Unit) {
-    var later by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.delete_title, appointment.title)) },
-        text = {
-            if (appointment.seriesId == null) {
-                Text(stringResource(R.string.delete_appointment_text))
-            } else {
-                ChoiceList(listOf(false, true), later, { later = it }) {
-                    stringResource(if (it) R.string.delete_this_and_later else R.string.delete_only_this)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onDelete(later) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                Text(stringResource(R.string.delete))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
-}
-
-private fun AppointmentError.message() = when (this) {
+private fun AppointmentError.message(seriesEdit: Boolean = false) = when (this) {
     AppointmentError.Title -> R.string.error_appointment_title
     AppointmentError.Date -> R.string.error_appointment_date
     AppointmentError.Time -> R.string.error_appointment_time
     AppointmentError.EveryDays -> R.string.error_appointment_every_days
-    AppointmentError.Count -> R.string.error_appointment_count
+    AppointmentError.Count -> if (seriesEdit) R.string.error_appointment_count_series else R.string.error_appointment_count
+}
+
+@Composable
+private fun ArchivedNote() {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_archive_fill), contentDescription = null)
+            Text(stringResource(R.string.archived_appointment_note), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 12.dp))
+        }
+    }
 }
