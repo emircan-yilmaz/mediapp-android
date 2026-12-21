@@ -42,7 +42,9 @@ import app.mediapp.ui.ErrorText
 import app.mediapp.ui.Field
 import app.mediapp.ui.Section
 import java.io.IOException
+import java.time.DateTimeException
 import kotlinx.coroutines.launch
+import kotlinx.serialization.SerializationException
 
 @Composable
 fun AccountSection(state: AccountState, onRegister: () -> Unit, onSignIn: () -> Unit, onSignOut: () -> Unit) {
@@ -141,6 +143,10 @@ fun AccountFormScreen(app: MediApp, register: Boolean, onClose: () -> Unit) {
                 failure = failureFor(e.status)
             } catch (e: IOException) {
                 failure = R.string.error_offline
+            } catch (e: SerializationException) {
+                failure = R.string.error_server
+            } catch (e: DateTimeException) {
+                failure = R.string.error_server
             } finally {
                 busy = false
             }
