@@ -21,7 +21,8 @@
         android:fullBackupContent="@xml/backup_rules"
         android:name=".MediApp"
         android:label="@string/app_name"
-        android:theme="@style/Theme.MediApp">
+        android:theme="@style/Theme.MediApp"
+        android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
             android:exported="true">
