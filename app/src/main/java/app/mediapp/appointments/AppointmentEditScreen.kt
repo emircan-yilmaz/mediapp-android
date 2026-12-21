@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -63,7 +62,6 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun AppointmentEditScreen(dao: AppointmentDao, profileId: String, appointmentId: String?, date: LocalDate?, onDone: () -> Unit) {
-    // Saveable, so typed values survive rotation and process death.
     var draft by rememberSaveable { mutableStateOf(if (appointmentId == null) AppointmentDraft(date = date) else null) }
     // What the form opened with, to ask before leaving with changes.
     var opened by rememberSaveable { mutableStateOf(draft) }

@@ -79,7 +79,6 @@ fun MedicationEditScreen(
     val units = MedicationForm.entries.associateWith { stringResource(it.defaultUnit()) }
     fun newDraft(form: MedicationForm = MedicationForm.Tablet) =
         MedicationDraft(form = form, doseUnit = units.getValue(form), startDate = LocalDate.now())
-    // Saveable, so typed values survive rotation and process death.
     var draft by rememberSaveable { mutableStateOf(if (medicationId == null) newDraft() else null) }
     // What the form opened with, to ask before leaving with changes.
     var opened by rememberSaveable { mutableStateOf(draft) }

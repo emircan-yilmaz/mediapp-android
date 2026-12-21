@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
         val app = application as MediApp
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         val saved = savedThemeMode(this)
-        // Debug builds reach the Mac's API over the home network, which Android 17 allows only with this permission.
+        // Debug builds reach a local API over the local network, which Android 17 allows only with this permission.
         if (BuildConfig.DEBUG && Build.VERSION.SDK_INT >= 37) {
             val localNetwork = Manifest.permission.ACCESS_LOCAL_NETWORK
             if (checkSelfPermission(localNetwork) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(localNetwork), 0)

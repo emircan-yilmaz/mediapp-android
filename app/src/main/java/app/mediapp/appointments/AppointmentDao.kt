@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.combine
 
 @Dao
 interface AppointmentDao {
-    // All non-deleted appointments (including archived). Filtered in UI like medications.
+    // Archived ones too, as with medications; the screens filter them.
     @Query("SELECT * FROM appointments WHERE deletedAt IS NULL ORDER BY startsAt")
     fun all(): Flow<List<Appointment>>
 
@@ -46,7 +46,6 @@ interface AppointmentDao {
     @Query("UPDATE appointments SET deletedAt = :now, updatedAt = :now WHERE seriesId = :seriesId AND startsAt >= :from AND deletedAt IS NULL")
     suspend fun deleteSeriesFrom(seriesId: String, from: Instant, now: Instant)
 
-    // Archiving hides from calendar but keeps history.
     @Query("UPDATE appointments SET archivedAt = :archivedAt, updatedAt = :now WHERE seriesId = :seriesId AND startsAt >= :from AND deletedAt IS NULL")
     suspend fun setArchivedSeriesFrom(seriesId: String, from: Instant, archivedAt: Instant?, now: Instant)
 

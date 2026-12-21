@@ -24,7 +24,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
-        // 10.0.2.2 is the Mac as an emulator sees it.
+        // 10.0.2.2 is the host machine as the emulator sees it.
         buildConfigField("String", "API_URL", "\"${localProperties.getProperty("mediapp.apiUrl", "http://10.0.2.2:5080")}\"")
     }
 

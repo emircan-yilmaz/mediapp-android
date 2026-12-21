@@ -34,7 +34,7 @@ You need Android Studio 2026.2 or newer. Open the folder and run the `app` confi
 
 Gradle needs a JDK; the one that ships with Android Studio works (`/Applications/Android Studio.app/Contents/jbr/Contents/Home` on macOS).
 
-The app finds the API at `mediapp.apiUrl` in `local.properties`, for example `mediapp.apiUrl=http://192.168.0.4:5080` for the Mac's address on the home network. Debug builds allow plain HTTP and ask for local network access, which Android 17 requires for that.
+The app finds the API at `mediapp.apiUrl` in `local.properties`. Without it, it uses `http://10.0.2.2:5080`, the host machine as the emulator sees it; a phone needs the computer's address on the same network, for example `mediapp.apiUrl=http://192.168.1.20:5080`. Debug builds allow plain HTTP and ask for local network access, which Android 17 requires for that.
 
 ## Backups
 
