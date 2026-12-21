@@ -138,7 +138,7 @@ class RemindersTest {
     // Android mutes the app's own audio in the background, so the channel plays the alarm's sound and vibration.
     @Test
     fun `a locked alarm rings from the channel with the sound and opens the alarm screen`() = runBlocking {
-        shadowOf(app.getSystemService(PowerManager::class.java)).setIsInteractive(false)
+        shadowOf(app.getSystemService(PowerManager::class.java)).turnScreenOn(false)
         save(appointment(ReminderKind.Alarm))
         fire()
         val service = Robolectric.buildService(AlarmService::class.java, shadowOf(app).nextStartedService).create().startCommand(0, 1)

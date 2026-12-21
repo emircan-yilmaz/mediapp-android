@@ -6,7 +6,6 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -69,7 +68,7 @@ class EngineFixturesTest {
         assertEquals(failures.joinToString("\n"), 0, failures.size)
     }
 
-    private fun JsonObject.value(key: String): String? = get(key)?.takeUnless { it is JsonNull }?.let { (it as JsonElement).jsonPrimitive.content }
+    private fun JsonObject.value(key: String): String? = get(key)?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
     private fun JsonObject.string(key: String) = value(key)!!
     private fun JsonObject.date(key: String) = value(key)?.let(LocalDate::parse)
     private fun JsonObject.instant(key: String): Instant? = value(key)?.let { OffsetDateTime.parse(it).toInstant() }

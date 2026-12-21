@@ -8,7 +8,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -17,7 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,8 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.mediapp.MediApp
 import app.mediapp.R
@@ -91,7 +90,7 @@ fun AccountSection(state: AccountState, onRegister: () -> Unit, onSignIn: () -> 
 fun AccountFormScreen(app: MediApp, register: Boolean, onClose: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    val password = rememberTextFieldState()
     var showPassword by rememberSaveable { mutableStateOf(false) }
     var tried by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -104,8 +103,8 @@ fun AccountFormScreen(app: MediApp, register: Boolean, onClose: () -> Unit) {
     val nameError = if (register && name.isBlank()) R.string.error_full_name else null
     val emailError = if (!email.trim().matches(EmailPattern)) R.string.error_email else null
     val passwordError = when {
-        register && password.length < MIN_PASSWORD -> R.string.error_password_short
-        password.isEmpty() -> R.string.error_password_empty
+        register && password.text.length < MIN_PASSWORD -> R.string.error_password_short
+        password.text.isEmpty() -> R.string.error_password_empty
         else -> null
     }
 
@@ -128,9 +127,9 @@ fun AccountFormScreen(app: MediApp, register: Boolean, onClose: () -> Unit) {
                         askReplace = true
                         return@launch
                     }
-                    finish(app.account.register(name.trim(), email.trim(), password), replaceConfirmed)
+                    finish(app.account.register(name.trim(), email.trim(), password.text.toString()), replaceConfirmed)
                 } else {
-                    val pending = app.account.signIn(email.trim(), password)
+                    val pending = app.account.signIn(email.trim(), password.text.toString())
                     if (app.sync.holdsAnotherAccount(pending.userId)) {
                         waiting = pending
                         askReplace = true
@@ -175,15 +174,12 @@ fun AccountFormScreen(app: MediApp, register: Boolean, onClose: () -> Unit) {
             }
             Field(email, { email = it }, R.string.email, error = emailError.takeIf { tried }, keyboardType = KeyboardType.Email)
             val passwordSupport = passwordError.takeIf { tried } ?: R.string.password_hint.takeIf { register }
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
+            OutlinedSecureTextField(
+                state = password,
                 label = { Text(stringResource(R.string.password)) },
                 supportingText = passwordSupport?.let { { Text(stringResource(it)) } },
                 isError = tried && passwordError != null,
-                singleLine = true,
-                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                textObfuscationMode = if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
                 trailingIcon = {
                     TextButton(onClick = { showPassword = !showPassword }) {
                         Text(stringResource(if (showPassword) R.string.hide else R.string.show))
