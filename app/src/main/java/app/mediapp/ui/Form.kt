@@ -171,6 +171,8 @@ fun DateDialog(
     // The picker uses UTC millis; converting through UTC both ways keeps the day.
     val state = rememberDatePickerState(
         initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        // The API refuses other years.
+        yearRange = 2000..2100,
         selectableDates = object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long) = selectable(utcDate(utcTimeMillis))
         },
