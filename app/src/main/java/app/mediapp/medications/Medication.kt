@@ -22,6 +22,8 @@ data class Medication(
     val createdAt: Instant,
     val updatedAt: Instant,
     val deletedAt: Instant? = null,
+    // updatedAt of the copy the server has; while the two differ, an edit waits to be sent.
+    val serverUpdatedAt: Instant? = null,
 )
 
 enum class MedicationForm { Tablet, Capsule, Syrup, Drops, Spray, Inhaler, Injection, Cream, Patch, Suppository, Other }

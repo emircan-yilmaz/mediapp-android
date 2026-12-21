@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Health data stays out of cloud backups. No device-transfer section, so moving to a new phone still works. -->
+<!-- Health data stays out of cloud backups. A new phone gets everything but the sign-in, so its owner signs in again. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />
@@ -12,4 +12,7 @@
         <exclude domain="device_database" path="." />
         <exclude domain="device_sharedpref" path="." />
     </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="session.xml" />
+    </device-transfer>
 </data-extraction-rules>

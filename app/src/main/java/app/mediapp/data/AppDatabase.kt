@@ -16,6 +16,7 @@ import app.mediapp.medications.Schedule
 import app.mediapp.scheduling.ScheduleRule
 import app.mediapp.scheduling.scheduleRuleFromJson
 import app.mediapp.scheduling.toJson
+import app.mediapp.sync.SyncDao
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.uuid.ExperimentalUuidApi
@@ -24,14 +25,18 @@ import kotlinx.serialization.json.Json
 
 @Database(
     entities = [Medication::class, Schedule::class, DoseEvent::class, Appointment::class],
-    version = 5,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
+    version = 6,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
+    ],
 )
 @ColumnTypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun medicationDao(): MedicationDao
     abstract fun doseEventDao(): DoseEventDao
     abstract fun appointmentDao(): AppointmentDao
+    abstract fun syncDao(): SyncDao
 }
 
 class Converters {

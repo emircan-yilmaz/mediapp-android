@@ -36,6 +36,7 @@ data class Appointment(
     val deletedAt: Instant? = null,
     // Archived appointments leave the calendar but keep their history.
     val archivedAt: Instant? = null,
+    val serverUpdatedAt: Instant? = null,
 )
 
 fun Appointment.dayIn(zone: ZoneId): LocalDate = startsAt.atZone(zone).toLocalDate()

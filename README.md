@@ -19,8 +19,7 @@ Early, but the medication flow works on the phone:
 - Appointments: single or as a series, on the calendar and in a list of their own, with the nearest one on the Today tab. Each can have an alarm, a notification or both, set to come a chosen time before it
 - A local database for medications, schedules, dose events and appointments
 - The theme: warm beige with a dusty rose accent, in light and dark, with a setting to follow the phone or pick one
-
-Backend sync comes next.
+- An optional account on the Profile tab, with email and password. Signed in, the phone's records sync with the backend, so they come back after a reinstall and show up on another phone
 
 The app is meant to work fully without an account. Reminders are set on the phone so they fire without a connection; the backend is there for backup, syncing between devices and, later on, sharing with family.
 
@@ -34,6 +33,8 @@ You need Android Studio 2026.2 or newer. Open the folder and run the `app` confi
 ```
 
 Gradle needs a JDK; the one that ships with Android Studio works (`/Applications/Android Studio.app/Contents/jbr/Contents/Home` on macOS).
+
+The app finds the API at `mediapp.apiUrl` in `local.properties`, for example `mediapp.apiUrl=http://192.168.0.4:5080` for the Mac's address on the home network. Debug builds allow plain HTTP and ask for local network access, which Android 17 requires for that.
 
 ## Backups
 

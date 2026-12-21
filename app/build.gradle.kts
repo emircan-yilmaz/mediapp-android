@@ -1,9 +1,15 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
+}
+
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
 }
 
 android {
@@ -18,10 +24,13 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        // 10.0.2.2 is the Mac as an emulator sees it.
+        buildConfigField("String", "API_URL", "\"${localProperties.getProperty("mediapp.apiUrl", "http://10.0.2.2:5080")}\"")
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {

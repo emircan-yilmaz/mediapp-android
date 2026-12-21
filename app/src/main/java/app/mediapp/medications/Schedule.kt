@@ -26,4 +26,5 @@ data class Schedule(
     val createdAt: Instant,
     val updatedAt: Instant,
     val deletedAt: Instant? = null,
+    val serverUpdatedAt: Instant? = null,
 )

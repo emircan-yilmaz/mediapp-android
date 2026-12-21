@@ -1,8 +1,11 @@
 package app.mediapp
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -23,6 +26,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +43,8 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import app.mediapp.account.AccountFormScreen
+import app.mediapp.account.AccountState
 import app.mediapp.appointments.AppointmentDao
 import app.mediapp.appointments.AppointmentEditScreen
 import app.mediapp.appointments.AppointmentsScreen
@@ -55,6 +61,7 @@ import app.mediapp.ui.theme.ThemeMode
 import app.mediapp.ui.theme.isDark
 import java.time.LocalDate
 import java.util.Locale
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 private const val THEME_KEY = "theme_mode"
@@ -75,6 +82,11 @@ class MainActivity : ComponentActivity() {
         val app = application as MediApp
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         val saved = savedThemeMode(this)
+        // Debug builds reach the Mac's API over the home network, which Android 17 allows only with this permission.
+        if (BuildConfig.DEBUG && Build.VERSION.SDK_INT >= 37) {
+            val localNetwork = Manifest.permission.ACCESS_LOCAL_NETWORK
+            if (checkSelfPermission(localNetwork) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(localNetwork), 0)
+        }
 
         setContent {
             var themeMode by remember { mutableStateOf(saved) }
@@ -85,6 +97,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (application as MediApp).sync.request()
     }
 }
 
@@ -127,6 +144,9 @@ data object AppointmentsRoute : NavKey
 @Serializable
 data class AppointmentRoute(val id: String?, val date: String? = null) : NavKey
 
+@Serializable
+data class AccountRoute(val register: Boolean) : NavKey
+
 @Composable
 private fun Screens(app: MediApp, themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
     // Survives rotation and process death.
@@ -134,6 +154,7 @@ private fun Screens(app: MediApp, themeMode: ThemeMode, onThemeModeChange: (Them
     val dao = app.database.medicationDao()
     val doseEvents = app.database.doseEventDao()
     val appointments = app.database.appointmentDao()
+    val account by app.account.state.collectAsState()
     NavDisplay(
         backStack = backStack,
         entryProvider = entryProvider {
@@ -144,6 +165,11 @@ private fun Screens(app: MediApp, themeMode: ThemeMode, onThemeModeChange: (Them
                     onAddAppointment = { date -> backStack.add(AppointmentRoute(id = null, date.toString())) },
                     onOpenAppointment = { id -> backStack.add(AppointmentRoute(id)) },
                     onAllAppointments = { backStack.add(AppointmentsRoute) },
+                    account = account,
+                    onRegister = { backStack.add(AccountRoute(register = true)) },
+                    onSignIn = { backStack.add(AccountRoute(register = false)) },
+                    // The app's scope, so leaving the screen doesn't stop the last push.
+                    onSignOut = { app.scope.launch { app.sync.signOut() } },
                 )
             }
             entry<MedicationRoute> { route ->
@@ -159,6 +185,9 @@ private fun Screens(app: MediApp, themeMode: ThemeMode, onThemeModeChange: (Them
             }
             entry<AppointmentRoute> { route ->
                 AppointmentEditScreen(appointments, app.profileId, route.id, route.date?.let(LocalDate::parse)) { backStack.removeLastOrNull() }
+            }
+            entry<AccountRoute> { route ->
+                AccountFormScreen(app, route.register) { backStack.removeLastOrNull() }
             }
         },
     )
@@ -177,6 +206,10 @@ private fun Home(
     onAddAppointment: (LocalDate) -> Unit,
     onOpenAppointment: (String) -> Unit,
     onAllAppointments: () -> Unit,
+    account: AccountState,
+    onRegister: () -> Unit,
+    onSignIn: () -> Unit,
+    onSignOut: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
     // The calendar's picked day, here so the add button can use it; null means today.
@@ -217,7 +250,9 @@ private fun Home(
                         profileId, dao, doseEvents, appointments, snackbar, calendarDay,
                         onSelect = { calendarDay = it }, onOpenAppointment,
                     )
-                    Tab.Profile -> Column(Modifier.padding(top = 24.dp)) { ProfileScreen(themeMode, onThemeModeChange) }
+                    Tab.Profile -> Column(Modifier.padding(top = 24.dp)) {
+                        ProfileScreen(themeMode, onThemeModeChange, account, onRegister, onSignIn, onSignOut)
+                    }
                     Tab.Medications -> MedicationsScreen(dao, snackbar, onOpenMedication)
                 }
             }
